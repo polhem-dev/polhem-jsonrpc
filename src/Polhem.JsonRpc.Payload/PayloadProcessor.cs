@@ -165,12 +165,15 @@ public sealed partial class PayloadProcessor
         ? System.Security.Cryptography.SHA256.HashData(body)
         : new byte[PayloadBinding.RequestDigestSize];
 
-    // A part of a stream: an item carries no frame, and the result carries one as an ordinary result does
-    // (ADR-005, decision 7).
-    internal PayloadEnvelope SealStreamPart(object? value, PayloadFormat format, PayloadBinding binding, string codec, byte[]? key, bool framed)
-        => SealCore(value, format, binding, codec, key, sequence: 0, framed);
+    internal PayloadEnvelope SealStreamPart(object? value, PayloadFormat format, PayloadBinding binding, string codec, byte[]? key)
+        => SealCore(value, format, binding, codec, key, sequence: 0);
 
-    private PayloadEnvelope SealCore(object? value, PayloadFormat format, PayloadBinding? binding, string? codec, byte[]? key, long sequence, bool framed = true)
+    // An item of a stream carries no frame; everything else, the result of a stream included, carries one when frames
+    // are required (ADR-005, decision 7).
+    private bool IsFramed(PayloadBinding? binding) =>
+        _options.RequireFrame && binding?.Direction != PayloadDirection.StreamItem;
+
+    private PayloadEnvelope SealCore(object? value, PayloadFormat format, PayloadBinding? binding, string? codec, byte[]? key, long sequence)
     {
         codec ??= string.Empty;
         if (format == PayloadFormat.Plain)
@@ -205,7 +208,7 @@ public sealed partial class PayloadProcessor
             bytes = Encode(value, type, _options.ResolveCodec(codec));
         }
 
-        if (_options.RequireFrame && framed)
+        if (IsFramed(binding))
         {
             // Put in front after encoding and before encryption, so the HMAC covers the frame.
             bytes = new PayloadFrame(_options.TimeProvider.GetUtcNow().ToUnixTimeMilliseconds(), sequence).Prepend(bytes);

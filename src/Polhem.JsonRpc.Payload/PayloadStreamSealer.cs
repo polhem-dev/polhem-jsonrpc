@@ -47,7 +47,7 @@ public sealed class PayloadStreamSealer
     /// <exception cref="NotSupportedException">The codec is not registered, or the encryptor does not authenticate associated data.</exception>
     public JsonElement SealItem(object? value)
     {
-        var envelope = _processor.SealStreamPart(value, _format, PayloadBinding.StreamItem(_method, _requestDigest, Count), _codec, _key, framed: false);
+        var envelope = _processor.SealStreamPart(value, _format, PayloadBinding.StreamItem(_method, _requestDigest, Count), _codec, _key);
         // Counted only once sealed: an item that failed to seal is not sent, so the reader never expects it.
         Count++;
         return envelope.ToElement();
@@ -59,5 +59,5 @@ public sealed class PayloadStreamSealer
     /// <exception cref="InvalidOperationException">An encrypted stream has no key, or the result could not be encoded.</exception>
     /// <exception cref="NotSupportedException">The codec is not registered, or the encryptor does not authenticate associated data.</exception>
     public PayloadEnvelope SealResult(object? value)
-        => _processor.SealStreamPart(value, _format, PayloadBinding.StreamResult(_method, _requestDigest, Count), _codec, _key, framed: true);
+        => _processor.SealStreamPart(value, _format, PayloadBinding.StreamResult(_method, _requestDigest, Count), _codec, _key);
 }

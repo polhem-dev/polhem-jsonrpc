@@ -233,7 +233,7 @@ public class PayloadWireVectorTests
         var cipherLength = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(20));
         using var aes = Aes.Create();
         aes.Key = s_key[..32];
-        return aes.DecryptCbc(data.AsSpan(24, cipherLength), data[4..20], PaddingMode.PKCS7);
+        return aes.DecryptCbc(data.AsSpan(24, cipherLength), data.AsSpan(4, 16), PaddingMode.PKCS7);
     }
 
     // The body inside Polhem's encoded vector above, decompressed.
