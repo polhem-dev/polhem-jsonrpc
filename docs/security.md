@@ -15,6 +15,7 @@ Everything up to the method's own code runs on bytes the caller controls, often 
 | The HTTP body is limited before it is parsed, with or without `Content-Length`, including chunked bodies. | `JsonRpcHttpOptions.MaxRequestBodySize` |
 | A batch is limited in the number of requests it holds. | `JsonRpcServerOptions.MaxBatchSize` |
 | Gzip output is limited per body. | `GzipPayloadCompressor` |
+| A body is decompressed only when it starts with the gzip header, whatever its length, under the gzip limit and the budget where one is drawn on. A body shorter than the threshold is written uncompressed unless it starts with that header. An uncompressed body only draws on the budget and is never refused by it, so adding or removing the header of an encoded body on the way gains nothing. | `GzipPayloadCompressor.MinBytesToCompress` |
 | All bodies of one message share one decompression budget, so a batch cannot multiply the gzip limit. A body that fails to decompress uses up what is left of it. A body sent uncompressed is not held to the gzip limit, but its length is taken from the budget. | `PayloadOptions.MaxDecompressedBytesPerMessage` |
 | The in-memory replay store forgets a scope that stays idle, and a sequence number cannot jump forward without bound. | `MemoryPayloadReplayStore` |
 

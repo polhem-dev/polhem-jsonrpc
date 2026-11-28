@@ -38,6 +38,12 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ### Changed
 
+- **Small payload bodies are written uncompressed.** `GzipPayloadCompressor` compresses an encoded or encrypted body only
+  from `MinBytesToCompress` bytes, 256 by default, because gzip makes a short body slower to write and read and often
+  larger. Readers since 1.1.0, the Polhem framework since 1.3.0, and polhem-connector-js already read such a body. A
+  deployment that still has an older reader (Polhem.JsonRpc 1.0.0, or the Polhem framework up to 1.2.x) fails on a short
+  encoded body; it passes a threshold of 0 to the new constructor `GzipPayloadCompressor(long, int)` on its writers.
+  ADR-002, decision 2, amended for 1.3.0.
 - **The ProgId `rpc` is no longer found.** JSON-RPC 2.0 reserves method names that start with `rpc.`, so a method
   named `rpc.Something` is answered with `-32601 Method not found`. Before, an application could register a ProgId
   named `rpc`.

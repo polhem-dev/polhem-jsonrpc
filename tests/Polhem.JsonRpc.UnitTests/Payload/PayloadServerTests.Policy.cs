@@ -106,8 +106,14 @@ public partial class PayloadServerTests
 
     private static (JsonRpcConnector Rpc, PayloadProcessor Client) CreateWithBudget(long budget, IPayloadCompressor? compressor = null)
     {
-        var payloadOptions = new PayloadOptions { RequireFrame = true, TypeResolver = Registry(), MaxDecompressedBytesPerMessage = budget };
-        if (compressor is not null) { payloadOptions.Compressor = compressor; }
+        // The calls these tests name compressed must be compressed, however short, so the writer compresses every body.
+        var payloadOptions = new PayloadOptions
+        {
+            RequireFrame = true,
+            TypeResolver = Registry(),
+            MaxDecompressedBytesPerMessage = budget,
+            Compressor = compressor ?? new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress: 0),
+        };
         var dispatcher = DispatcherFixture.Create(options => options.UsePayload(payloadOptions, new TestPolicy()));
         return (new JsonRpcConnector(new InProcessTransport(dispatcher)), new PayloadProcessor(payloadOptions));
     }

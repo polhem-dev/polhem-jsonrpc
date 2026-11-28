@@ -80,6 +80,53 @@ Neither package is needed for plain JSON-RPC. The core packages do not reference
 > (`PayloadServerTests.Batch_DecompressionThrowsOtherException_ExhaustsTheBudget`). Neither limit raises the other. A
 > body sent uncompressed is not refused by either, but its length is taken from the budget. This is a server setting, not part of the wire format: the bytes are unchanged.
 
+> Amended for 1.3.0 (2026-11-28): writers now leave small bodies uncompressed, as the amendment of 2026-10-03
+> announced. `GzipPayloadCompressor` compresses a body only when it is at least `MinBytesToCompress` long, 256 bytes by
+> default, or when it starts with the gzip header whatever its length; a threshold of 0 compresses every body, as
+> before. No reader changes: every reader since 1.1.0 already takes a body without the header as uncompressed.
+>
+> - **Why 256 bytes.** Measured on .NET 10 with JSON shaped like the framework's requests and results, gzip at
+>   `CompressionLevel.Fastest`, the level already in use, makes a 64-byte body 7 bytes larger and saves 12% of a
+>   256-byte one, while each body costs about 2 to 3 µs and 5 to 6 KB of allocation to compress and decompress. From
+>   1 KB it saves 40% or more. A faster level would not help: what a small body pays is the fixed cost of the gzip stream,
+>   not the work of compressing.
+> - **The reader decides by the header and nothing else.** A body that starts with `1F 8B` is decompressed, under the
+>   per-body limit and the message's budget where one is drawn on; any other is passed to the codec as it is. The reader does not try to decompress a body without the header,
+>   and does not fall back to reading a body with it as uncompressed when decompression fails. The writer is what keeps
+>   this unambiguous: it never sends a body that starts with the header uncompressed. The built-in JSON codec and
+>   MessagePack never produce such a body; a custom codec might, and the compressor then compresses it regardless of
+>   the threshold.
+> - **No marker of its own.** A leading byte saying "raw" or "gzip", or a flag in the envelope or the frame, was
+>   considered and rejected. The gzip header already is such a marker, every reader already acts on it, and a new one
+>   would be a format no existing reader understands: an old reader would hand the marker byte to the codec and fail.
+>   An envelope or frame flag would also need a version negotiation the protocol does not have. This is also why the
+>   streaming design (ADR-005) added no "uncompressed" flag for small items: none was needed, and small stream items now
+>   skip compression like any other body, though each encrypted item still pays for its IV, padding, HMAC and Base64.
+> - **An encoded body has no integrity.** Anyone on the path can add or remove the gzip header of an encoded body, or
+>   replace the body. That gains nothing: a body with the header is decompressed under the per-body limit and,
+>   where one is drawn on, the message's budget, whatever its length, so a short gzip bomb is stopped as before
+>   (`PayloadPrimitiveTests.GzipDecompress_ShortGzipBombUnderThreshold_StopsAtLimit`,
+>   `PayloadProcessorTests.OpenRequest_TamperedEncodedBodyWithGzipHeader_StopsAtBudget`); a body without it is not
+>   decompressed at all, and its length is still taken from the budget, which never refuses it. Only compressed bodies
+>   can exhaust a budget, so a stream or batch of short uncompressed bodies is bounded by the transport's own limits
+>   (`PayloadStreamingTests.InvokeStreamingAsync_UncompressedItemsPastBudget_Open`). A deployment that needs integrity requires
+>   encrypted calls, whose HMAC covers the body after compression, header included.
+> - **Compatibility.** A reader from 1.0.0 cannot read a body without the header, and neither can the Polhem framework
+>   up to 1.2.x, which reads with 1.0.0 (1.2.x) or its own gzip code (1.0.x and 1.1.x). Encrypted payloads from those
+>   versions are already unreadable since ADR-003, but an encoded one is not: a short encoded result from a new writer
+>   fails there. A deployment that still has such a reader sets the threshold to 0 on its writers, for instance
+>   `PayloadOptions.Compressor = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, 0)`; the
+>   Polhem framework keeps a `GzipPayloadCompressor` already set when it applies its settings. Writers in polhem-connector-js may adopt the same threshold; they do not have to, since readers accept both.
+> - **Vectors.** For polhem-connector-js to reproduce: the encoded envelope
+>   `{"format":1,"value":"eyJjbGllbnROYW1lIjoidmVjdG9yIiwidHJhY2VJZCI6InQtMSIsInBhcmFtZXRlcnMiOltdfQ==","type":"Polhem.Api.Core.Messages.System.PingRequest, Polhem.Api.Core","codec":"json"}`,
+>   whose body is the 55-byte JSON of the ping left uncompressed, is what a writer with the default threshold produces
+>   and what a reader opens (`PayloadWireVectorTests.Wrap_EncodedShortBody_WritesUncompressedVector`,
+>   `Unwrap_UncompressedEncodedVector_Opens`). A 256-byte body is written compressed and a 255-byte one is not
+>   (`PayloadPrimitiveTests.GzipCompress_AroundDefaultThreshold_CompressesFromIt`), and a shorter body that starts with
+>   `1F 8B` is written compressed (`GzipCompress_ShortBodyStartingWithGzipHeader_IsCompressed`). The writer vector the
+>   amendment of 2026-10-03 named, `Wrap_Encoded_WritesPolhemEnvelopeAndBody`, now pins the gzip body with a threshold
+>   of 0, as `Wrap_EncodedCompressingEveryBody_WritesPolhemEnvelopeAndGzipBody`.
+
 Each of these is pinned by vectors that the Polhem implementation produced before the extraction
 (`tests/Polhem.JsonRpc.UnitTests/Payload/PayloadWireVectorTests.cs`); a vector that has to change means the wire changed.
 

@@ -19,6 +19,13 @@ public class PayloadStreamingTests
 
     private static readonly byte[] s_key = RandomNumberGenerator.GetBytes(AesCbcHmacPayloadEncryptor.KeySize);
 
+    // Compresses every body, however short, so the decompression budget applies to each item.
+    private static PayloadOptions CompressingEveryBody(PayloadOptions options)
+    {
+        options.Compressor = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress: 0);
+        return options;
+    }
+
     private static PayloadOptions Options(long maxDecompressed = 50L * 1024 * 1024) => new()
     {
         RequireFrame = true,
@@ -144,10 +151,10 @@ public class PayloadStreamingTests
         Assert.False(called);
     }
 
-    [Fact(DisplayName = "Payload stream: the items and the result share one decompression budget on the client, so many small items cannot pass it")]
-    public async Task InvokeStreamingAsync_ItemsPassBudget_Fail()
+    [Fact(DisplayName = "Payload stream: the items and the result share one decompression budget on the client, so many small compressed items cannot pass it")]
+    public async Task InvokeStreamingAsync_CompressedItemsPassBudget_Fail()
     {
-        var server = new InProcessTransport(Dispatcher(Options()));
+        var server = new InProcessTransport(Dispatcher(CompressingEveryBody(Options())));
         var connector = Connector(server, PayloadFormat.Encoded, Options(maxDecompressed: 3000));
         var items = 0;
 
@@ -158,10 +165,24 @@ public class PayloadStreamingTests
         Assert.InRange(items, 1, 399);
     }
 
-    [Fact(DisplayName = "Payload stream: a stream within the budget opens, though it would not fit twice")]
-    public async Task InvokeStreamingAsync_ItemsWithinBudget_Open()
+    // A body sent uncompressed decompresses nothing, so it only draws on the budget and is never refused by it. The
+    // transport's own limits (HttpTransport.MaxStreamSize) bound how much such a stream can send.
+    [Fact(DisplayName = "Payload stream: items shorter than the threshold are sent uncompressed, so they draw on the client's budget without being refused by it")]
+    public async Task InvokeStreamingAsync_UncompressedItemsPastBudget_Open()
     {
         var server = new InProcessTransport(Dispatcher(Options()));
+        var connector = Connector(server, PayloadFormat.Encoded, Options(maxDecompressed: 3000));
+
+        var (items, result) = await CountAsync(connector, 400, "payload-uncompressed");
+
+        Assert.Equal(400, items.Count);
+        Assert.Equal(400, result!.Written);
+    }
+
+    [Fact(DisplayName = "Payload stream: a stream of compressed items within the budget opens, though it would not fit twice")]
+    public async Task InvokeStreamingAsync_ItemsWithinBudget_Open()
+    {
+        var server = new InProcessTransport(Dispatcher(CompressingEveryBody(Options())));
         var connector = Connector(server, PayloadFormat.Encoded, Options(maxDecompressed: 3000));
 
         var first = await CountAsync(connector, 50, "payload-budget-a");

@@ -14,6 +14,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 | 解析之前先限制 HTTP body 大小，不論有沒有 `Content-Length`，chunked body 也一樣。 | `JsonRpcHttpOptions.MaxRequestBodySize` |
 | 限制一個 batch 可以包含的請求數。 | `JsonRpcServerOptions.MaxBatchSize` |
 | 限制每個 body 的 gzip 解壓後大小。 | `GzipPayloadCompressor` |
+| 只有以 gzip 標頭開頭的 body 才會解壓，不論長短都受 gzip 上限限制，有使用解壓額度的地方也受額度限制。短於門檻的 body 寫出時不壓縮，除非它以該標頭開頭。未壓縮的 body 只會扣額度、不會被額度拒絕，所以途中有人替 encoded body 加上或拿掉標頭也得不到好處。 | `GzipPayloadCompressor.MinBytesToCompress` |
 | 同一則訊息的所有 body 共用一份解壓額度，batch 無法把 gzip 上限放大好幾倍。解壓失敗的 body 會用光剩餘額度。未壓縮送來的 body 不受 gzip 上限限制，但會依長度從額度扣除。 | `PayloadOptions.MaxDecompressedBytesPerMessage` |
 | 記憶體內的重放紀錄會遺忘閒置的 scope，序號也不能無上限地往前跳。 | `MemoryPayloadReplayStore` |
 
