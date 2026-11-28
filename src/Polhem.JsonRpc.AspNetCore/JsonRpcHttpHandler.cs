@@ -40,6 +40,12 @@ public sealed class JsonRpcHttpHandler
     /// A body that is not <c>application/json</c> is answered with 415, one larger than
     /// <see cref="JsonRpcHttpOptions.MaxRequestBodySize"/> with 413, and a message that holds only notifications
     /// with 204 and no body. Every call this handler delivers is marked <see cref="JsonRpcTransportKind.Http"/>.
+    /// <para>
+    /// A single request whose <c>Accept</c> header names <c>text/event-stream</c> may call a streaming method: the
+    /// answer is then an event stream that carries the method's items and, last, its response. Any other call is
+    /// answered with JSON, as before. <see cref="JsonRpcHttpOptions.StatusCodeSelector"/> does not apply to an event
+    /// stream, whose status is sent before the method ends.
+    /// </para>
     /// </remarks>
     public async Task HandleAsync(HttpContext httpContext)
     {
@@ -82,6 +88,12 @@ public sealed class JsonRpcHttpHandler
             ReadHeaders(request.Headers),
             httpContext.Connection.RemoteIpAddress?.ToString());
 
+        if (AcceptsEventStream(request.Headers) && ReadSingleRequest(message) is { } single)
+        {
+            await HandleStreamingAsync(httpContext, single, transport, aborted).ConfigureAwait(false);
+            return;
+        }
+
         JsonRpcDispatchResult result;
         try
         {
@@ -99,11 +111,80 @@ public sealed class JsonRpcHttpHandler
             return;
         }
 
-        httpContext.Response.StatusCode = !result.IsBatch && _options.StatusCodeSelector is { } select
-            ? select(result.Responses[0])
-            : StatusCodes.Status200OK;
+        var status = result.IsBatch ? StatusCodes.Status200OK : SelectStatus(result.Responses[0]);
+        await WriteJsonAsync(httpContext, status, content, aborted).ConfigureAwait(false);
+    }
+
+    private async Task HandleStreamingAsync(HttpContext httpContext, JsonRpcRequest request, JsonRpcTransportInfo transport, CancellationToken aborted)
+    {
+        var sink = new EventStreamSink(httpContext, _options.StreamKeepAliveInterval);
+        await using (sink.ConfigureAwait(false))
+        {
+            try
+            {
+                var response = await _dispatcher.DispatchStreamingAsync(request, transport, sink, aborted).ConfigureAwait(false);
+                if (sink.Started)
+                {
+                    if (response is not null) { await sink.WriteResponseAsync(response, aborted).ConfigureAwait(false); }
+                    return;
+                }
+
+                // The method does not stream, or the call failed before it ran: answered as any single request is.
+                if (response is null)
+                {
+                    httpContext.Response.StatusCode = StatusCodes.Status204NoContent;
+                    return;
+                }
+                await WriteJsonAsync(httpContext, SelectStatus(response), JsonRpcSerializer.SerializeResponse(response), aborted).ConfigureAwait(false);
+            }
+            catch (OperationCanceledException) when (aborted.IsCancellationRequested)
+            {
+                // The caller went away; there is no one to answer.
+            }
+            catch (IOException) when (aborted.IsCancellationRequested)
+            {
+                // The caller went away while the stream was written.
+            }
+        }
+    }
+
+    private int SelectStatus(JsonRpcResponse response) =>
+        _options.StatusCodeSelector is { } select ? select(response) : StatusCodes.Status200OK;
+
+    private static async Task WriteJsonAsync(HttpContext httpContext, int statusCode, byte[] content, CancellationToken cancellationToken)
+    {
+        httpContext.Response.StatusCode = statusCode;
         httpContext.Response.ContentType = JsonContentType;
-        await httpContext.Response.Body.WriteAsync(content, aborted).ConfigureAwait(false);
+        await httpContext.Response.Body.WriteAsync(content, cancellationToken).ConfigureAwait(false);
+    }
+
+    // Only an explicit text/event-stream counts, not */* (ADR-005, decision 2), and not one the client gave a quality
+    // of 0, which means "not acceptable".
+    private static bool AcceptsEventStream(IHeaderDictionary headers)
+    {
+        if (!MediaTypeHeaderValue.TryParseList(headers.Accept, out var accepted)) { return false; }
+        foreach (var mediaType in accepted)
+        {
+            if (mediaType.MediaType.Equals(EventStreamSink.ContentType, StringComparison.OrdinalIgnoreCase)
+                && mediaType.Quality is not 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // A batch is always answered with a JSON array (ADR-005, decision 2), so only a body that holds one valid request
+    // takes the streaming path. Anything else goes the usual way, which reads the body again and answers its errors.
+    private static JsonRpcRequest? ReadSingleRequest(ReadOnlyMemory<byte> message)
+    {
+        var span = message.Span;
+        if (span.StartsWith("\uFEFF"u8)) { span = span[3..]; }
+        span = span.TrimStart(" \t\r\n"u8);
+        if (span.IsEmpty || span[0] != (byte)'{') { return null; }
+
+        var parsed = JsonRpcSerializer.ReadRequests(message);
+        return !parsed.IsBatch && parsed.Entries.Count == 1 && parsed.Entries[0].IsValid ? parsed.Entries[0].Request : null;
     }
 
     private static bool IsJson(string? contentType) =>

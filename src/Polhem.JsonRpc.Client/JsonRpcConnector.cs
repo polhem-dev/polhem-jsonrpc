@@ -20,6 +20,8 @@ public sealed class JsonRpcConnector
     private readonly TimeSpan? _timeout;
     private readonly Func<JsonRpcError, Exception?>? _errorMapper;
     private readonly IJsonRpcClientInterceptor[] _interceptors;
+    private const string ItemMethod = "rpc.item";
+
     private long _lastId;
 
     /// <summary>
@@ -63,6 +65,52 @@ public sealed class JsonRpcConnector
         => ThrowIfError(await CallAsync(method, parameters, cancellationToken).ConfigureAwait(false));
 
     /// <summary>
+    /// Calls a streaming method: its items reach <paramref name="onItem"/> as the server writes them, and its result is
+    /// returned once it has ended.
+    /// </summary>
+    /// <typeparam name="TItem">The type of an item, <c>{Action}Item</c> on the server.</typeparam>
+    /// <typeparam name="TResult">The type of the result.</typeparam>
+    /// <param name="method">The method name.</param>
+    /// <param name="parameters">The parameters, serialized as the <c>params</c> object, or <c>null</c> for none.</param>
+    /// <param name="onItem">Called for each item, one at a time and in order; the next item is read after the task it
+    /// returns has completed, so a slow callback slows the server down.</param>
+    /// <param name="cancellationToken">A token that cancels the call.</param>
+    /// <returns>The result, or the default value when the method returns nothing.</returns>
+    /// <exception cref="JsonRpcErrorException">The server answered with an error. Items written before it have already
+    /// reached <paramref name="onItem"/>.</exception>
+    /// <exception cref="NotSupportedException">The transport does not implement <see cref="IJsonRpcStreamingTransport"/>.</exception>
+    /// <remarks>
+    /// A method that does not stream is answered as <see cref="InvokeAsync{TResult}"/> answers it, with no items. An
+    /// exception <paramref name="onItem"/> throws aborts the call, which for HTTP cancels it on the server, and
+    /// propagates. <see cref="JsonRpcClientOptions.Timeout"/> covers the whole call, items included.
+    /// </remarks>
+    public async Task<TResult?> InvokeStreamingAsync<TItem, TResult>(
+        string method,
+        object? parameters,
+        Func<TItem, CancellationToken, ValueTask> onItem,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(onItem);
+        if (_transport is not IJsonRpcStreamingTransport streaming)
+        {
+            throw new NotSupportedException($"The transport {_transport.GetType().Name} cannot stream: it does not implement IJsonRpcStreamingTransport.");
+        }
+
+        var request = CreateRequest(method, parameters, isNotification: false);
+        using var timeout = CreateTimeout(cancellationToken);
+        var token = timeout?.Token ?? cancellationToken;
+
+        await BeforeSendAsync(request, token).ConfigureAwait(false);
+        var response = await streaming.SendStreamingAsync(
+            request,
+            (notification, itemToken) => OnNotificationAsync(request.Id, notification, onItem, itemToken),
+            token).ConfigureAwait(false);
+        await AfterReceiveAsync(request, response, token).ConfigureAwait(false);
+        ThrowIfOtherId(request, response);
+        return ReadResult<TResult>(response);
+    }
+
+    /// <summary>
     /// Sends a notification: a call the server does not answer, so its outcome is not known.
     /// </summary>
     /// <param name="method">The method name.</param>
@@ -87,14 +135,42 @@ public sealed class JsonRpcConnector
         var response = await SendAsync(request, cancellationToken).ConfigureAwait(false)
             ?? throw new JsonException("The server did not answer the request.");
 
-        // A null id is accepted: a server answers a request it could not read under one, and a response without an id,
-        // from a server that predates the specification, reads as one. Only the id of another request is refused.
+        ThrowIfOtherId(request, response);
+        return response;
+    }
+
+    // A null id is accepted: a server answers a request it could not read under one, and a response without an id,
+    // from a server that predates the specification, reads as one. Only the id of another request is refused.
+    private static void ThrowIfOtherId(JsonRpcRequest request, JsonRpcResponse response)
+    {
         if (response.Id != request.Id && response.Id != JsonRpcId.Null)
         {
             throw new JsonException("The server answered with the id of another request.");
         }
-        return response;
     }
+
+    // NOTE: the name and the shape of an item notification are the server's `JsonRpcStreamState.ItemMethod` and its
+    // params, fixed by ADR-005, decision 2. Other notifications are not for this call to read, and are skipped.
+    private async ValueTask OnNotificationAsync<TItem>(JsonRpcId id, JsonRpcRequest notification,
+        Func<TItem, CancellationToken, ValueTask> onItem, CancellationToken cancellationToken)
+    {
+        if (!string.Equals(notification.Method, ItemMethod, StringComparison.Ordinal)) { return; }
+        if (notification.Params is not { ValueKind: JsonValueKind.Object } itemParams
+            || !itemParams.TryGetProperty("id", out var itemId)
+            || !IsId(itemId, id)
+            || !itemParams.TryGetProperty("value", out var value))
+        {
+            throw new JsonException("The server sent an item that does not belong to this call.");
+        }
+        await onItem(ReadValue<TItem>(value)!, cancellationToken).ConfigureAwait(false);
+    }
+
+    private static bool IsId(JsonElement element, JsonRpcId id) => element.ValueKind switch
+    {
+        JsonValueKind.String => id.Kind == JsonRpcIdKind.String && element.ValueEquals(id.StringValue),
+        JsonValueKind.Number => id.Kind == JsonRpcIdKind.Number && element.TryGetInt64(out var number) && number == id.NumberValue,
+        _ => false,
+    };
 
     internal JsonRpcRequest CreateRequest(string method, object? parameters, bool isNotification)
     {
@@ -155,18 +231,20 @@ public sealed class JsonRpcConnector
     internal TResult? ReadResult<TResult>(JsonRpcResponse response)
     {
         ThrowIfError(response);
-        if (response.Result is not { } result || result.ValueKind == JsonValueKind.Null)
-        {
-            return default;
-        }
+        return response.Result is { } result ? ReadValue<TResult>(result) : default;
+    }
+
+    private T? ReadValue<T>(JsonElement value)
+    {
+        if (value.ValueKind == JsonValueKind.Null) { return default; }
 
         // Handed over as it is: deserializing into a JsonElement would need the application's serializer context to
         // list JsonElement, which nothing tells an application under Native AOT to do.
-        if (typeof(TResult) == typeof(JsonElement) || typeof(TResult) == typeof(JsonElement?))
+        if (typeof(T) == typeof(JsonElement) || typeof(T) == typeof(JsonElement?))
         {
-            return (TResult)(object)result;
+            return (T)(object)value;
         }
-        return (TResult?)result.Deserialize(_serializerOptions.GetTypeInfo(typeof(TResult)));
+        return (T?)value.Deserialize(_serializerOptions.GetTypeInfo(typeof(T)));
     }
 
     private void ThrowIfError(JsonRpcResponse response)

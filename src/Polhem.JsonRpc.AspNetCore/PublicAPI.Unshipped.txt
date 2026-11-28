@@ -1,1 +1,3 @@
 #nullable enable
+Polhem.JsonRpc.AspNetCore.JsonRpcHttpOptions.StreamKeepAliveInterval.get -> System.TimeSpan?
+Polhem.JsonRpc.AspNetCore.JsonRpcHttpOptions.StreamKeepAliveInterval.set -> void

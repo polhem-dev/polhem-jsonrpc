@@ -40,6 +40,24 @@ public sealed record SwallowItem(int Index);
 
 public sealed record SwallowResponse(bool WriteFailed);
 
+public sealed record SlowRequest(int Count, int DelayMilliseconds);
+
+public sealed record SlowItem(int Index);
+
+public sealed record SlowResponse(int Written);
+
+public sealed record HandshakeRequest(string Tag);
+
+public sealed record HandshakeItem(int Index);
+
+public sealed record HandshakeResponse;
+
+public sealed record BigRequest(int Length);
+
+public sealed record BigItem(string Text);
+
+public sealed record BigResponse;
+
 public sealed record MisnamedRequest(string Text);
 
 public sealed record MisnamedResponse;
@@ -57,6 +75,9 @@ public sealed class StreamTarget
     public static ConcurrentDictionary<string, IJsonRpcStream<KeepItem>> Kept { get; } = new(StringComparer.Ordinal);
 
     public static ConcurrentDictionary<string, bool> SawCancellation { get; } = new(StringComparer.Ordinal);
+
+    // Set by a test when it has received the first item of Handshake, which waits for it before it goes on.
+    public static ConcurrentDictionary<string, TaskCompletionSource> Received { get; } = new(StringComparer.Ordinal);
 
     public async Task<CountResponse> Count(CountRequest request, IJsonRpcStream<CountItem> stream)
     {
@@ -85,6 +106,34 @@ public sealed class StreamTarget
     {
         await stream.WriteAsync(new FailAfterItem(request.Text));
         throw new JsonRpcErrorException(-32050, "Failed after one item");
+    }
+
+    // Waits between items, so that a call lasts longer than a timeout or a keep-alive interval.
+    public async Task<SlowResponse> Slow(SlowRequest request, IJsonRpcStream<SlowItem> stream)
+    {
+        for (var i = 0; i < request.Count; i++)
+        {
+            await Task.Delay(request.DelayMilliseconds, stream.CancellationToken);
+            await stream.WriteAsync(new SlowItem(i));
+        }
+        return new SlowResponse(request.Count);
+    }
+
+    // Writes one item, then goes on only once the test says it has received it. A transport that held the item back
+    // until the response would never get that signal, and the call fails after ten seconds.
+    public async Task<HandshakeResponse> Handshake(HandshakeRequest request, IJsonRpcStream<HandshakeItem> stream)
+    {
+        var received = Received.GetOrAdd(request.Tag, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        await stream.WriteAsync(new HandshakeItem(0));
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(10), stream.CancellationToken);
+        await stream.WriteAsync(new HandshakeItem(1));
+        return new HandshakeResponse();
+    }
+
+    public async Task<BigResponse> Big(BigRequest request, IJsonRpcStream<BigItem> stream)
+    {
+        await stream.WriteAsync(new BigItem(new string('x', request.Length)));
+        return new BigResponse();
     }
 
     // Keeps the writer, so that a test can write after the method has returned.
