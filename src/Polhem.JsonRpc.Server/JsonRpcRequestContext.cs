@@ -79,6 +79,8 @@ public sealed class JsonRpcRequestContext
 
     internal JsonSerializerOptions? SerializerOptions { get; set; }
 
+    internal JsonRpcStreamState? Stream { get; set; }
+
     /// <summary>
     /// Gets the result as JSON: <see cref="Result"/> when it is set, otherwise <see cref="ReturnValue"/> serialized
     /// with <see cref="JsonRpcServerOptions.SerializerOptions"/>. The serialized value is kept in
