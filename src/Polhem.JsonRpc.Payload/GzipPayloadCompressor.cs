@@ -15,7 +15,7 @@ namespace Polhem.JsonRpc.Payload;
 /// <para>
 /// A body shorter than <see cref="MinBytesToCompress"/> is written uncompressed, because gzip costs more than it saves on
 /// it. A reader tells the two apart by the gzip header (<c>1F 8B</c>) alone: a body that starts with it is decompressed,
-/// under both limits, and any other is read as it is. A body that starts with the header is therefore always written
+/// under this compressor's limit and the message's budget where one is drawn on, and any other is read as it is. A body that starts with the header is therefore always written
 /// compressed, whatever its length. A body written by the built-in JSON codec, or by MessagePack, never starts with
 /// those bytes; a custom codec may (ADR-002, decision 2, amended for 1.3.0).
 /// </para>

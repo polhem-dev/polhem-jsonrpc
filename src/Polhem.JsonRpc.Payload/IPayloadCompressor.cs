@@ -14,6 +14,10 @@ public interface IPayloadCompressor
     /// <summary>Compresses data.</summary>
     /// <param name="bytes">The data.</param>
     /// <returns>The compressed data.</returns>
+    /// <remarks>
+    /// The result may be <paramref name="bytes"/> itself, when the compressor leaves it uncompressed, as
+    /// <see cref="NoPayloadCompressor"/> always does and <see cref="GzipPayloadCompressor"/> does for a short body.
+    /// </remarks>
     byte[] Compress(byte[] bytes);
 
     /// <summary>Decompresses data.</summary>
