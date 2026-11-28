@@ -96,10 +96,10 @@ public class PayloadWireVectorTests
         Assert.Equal("""{"format":0,"value":{"clientName":"vector","traceId":"t-1"},"type":""}""", element.GetRawText());
     }
 
-    [Fact(DisplayName = "Wire vector: an encoded envelope is written with Polhem's members and a gzip body of Polhem's JSON bytes")]
-    public void Wrap_Encoded_WritesPolhemEnvelopeAndBody()
+    [Fact(DisplayName = "Wire vector: an encoded envelope is written with Polhem's members and a gzip body of Polhem's JSON bytes when the writer compresses every body")]
+    public void Wrap_EncodedCompressingEveryBody_WritesPolhemEnvelopeAndGzipBody()
     {
-        var element = CreateWriter(requireFrame: false, clock: null)
+        var element = CreateWriter(requireFrame: false, clock: null, minBytesToCompress: 0)
             .Wrap(new WriterPing { ClientName = "vector", TraceId = "t-1" }, PayloadFormat.Encoded, codec: "json");
 
         Assert.Equal(["format", "value", "type", "codec"], element.EnumerateObject().Select(member => member.Name));
@@ -107,6 +107,31 @@ public class PayloadWireVectorTests
         Assert.Equal(VectorPing.PolhemTypeName, element.GetProperty("type").GetString());
         Assert.Equal("json", element.GetProperty("codec").GetString());
         Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Gunzip(element.GetProperty("value").GetBytesFromBase64())));
+    }
+
+    // Fixed vector for other implementations of ADR-002, decision 2, amended for 1.3.0 (polhem-connector-js): a body
+    // shorter than the threshold travels uncompressed, so the envelope is fixed byte for byte.
+    private const string UncompressedEncodedVector =
+        """{"format":1,"value":"eyJjbGllbnROYW1lIjoidmVjdG9yIiwidHJhY2VJZCI6InQtMSIsInBhcmFtZXRlcnMiOltdfQ==","type":"Polhem.Api.Core.Messages.System.PingRequest, Polhem.Api.Core","codec":"json"}""";
+
+    [Fact(DisplayName = "Wire vector: a writer with the default threshold writes a short encoded body uncompressed, byte for byte")]
+    public void Wrap_EncodedShortBody_WritesUncompressedVector()
+    {
+        var element = CreateWriter(requireFrame: false, clock: null)
+            .Wrap(new WriterPing { ClientName = "vector", TraceId = "t-1" }, PayloadFormat.Encoded, codec: "json");
+
+        Assert.Equal(UncompressedEncodedVector, element.GetRawText());
+    }
+
+    [Fact(DisplayName = "Wire vector: an encoded envelope whose body is uncompressed JSON opens")]
+    public void Unwrap_UncompressedEncodedVector_Opens()
+    {
+        using var document = JsonDocument.Parse(UncompressedEncodedVector);
+
+        var ping = CreateReader().Unwrap<VectorPing>(document.RootElement)!;
+
+        Assert.Equal("vector", ping.ClientName);
+        Assert.Equal("t-1", ping.TraceId);
     }
 
     [Fact(DisplayName = "Wire vector: an encrypted, framed body is laid out as Polhem lays it out, with an HMAC over the direction and the method after the ciphertext, read without this package's code")]
@@ -130,7 +155,8 @@ public class PayloadWireVectorTests
         var framed = aes.DecryptCbc(data.AsSpan(24, cipherLength), iv, PaddingMode.PKCS7);
 
         Assert.Equal("010000018BCFE5687B0000000000000007", Convert.ToHexString(framed[..17]));
-        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Gunzip(framed[17..])));
+        // The body is shorter than the threshold, so it follows the frame uncompressed.
+        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(framed[17..]));
     }
 
     // The enum behind the direction byte is not used here: its values are the wire format other implementations read.
@@ -208,11 +234,12 @@ public class PayloadWireVectorTests
         AssertHmac(item0, StreamBinding(3, digest, 0, "Système.Ping"));
         AssertHmac(item1, StreamBinding(3, digest, 1, "Système.Ping"));
         AssertHmac(result, StreamBinding(4, digest, 2, "Système.Ping"));
-        // An item is the gzip body alone; the result starts with a frame, version 1, as an ordinary result does.
-        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Gunzip(Decrypt(item0))));
+        // An item is the body alone; the result starts with a frame, version 1, as an ordinary result does. Both bodies
+        // are shorter than the threshold, so they are not compressed.
+        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Decrypt(item0)));
         var framed = Decrypt(result);
         Assert.Equal("010000018BCFE5687B0000000000000000", Convert.ToHexString(framed[..17]));
-        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Gunzip(framed[17..])));
+        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(framed[17..]));
     }
 
     private static byte[] StreamBinding(byte direction, byte[] digest, ulong counter, string method)
@@ -248,11 +275,17 @@ public class PayloadWireVectorTests
         return output.ToArray();
     }
 
-    private static PayloadProcessor CreateWriter(bool requireFrame, TimeProvider? clock) => new(new PayloadOptions
+    private static PayloadProcessor CreateWriter(bool requireFrame, TimeProvider? clock, int minBytesToCompress = GzipPayloadCompressor.DefaultMinBytesToCompress) => new(new PayloadOptions
     {
         RequireFrame = requireFrame,
         TimeProvider = clock ?? TimeProvider.System,
         TypeResolver = new PayloadTypeRegistry().Register(typeof(WriterPing), VectorPing.PolhemTypeName),
+        Compressor = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress),
+    });
+
+    private static PayloadProcessor CreateReader() => new(new PayloadOptions
+    {
+        TypeResolver = new PayloadTypeRegistry().Register(typeof(VectorPing), VectorPing.PolhemTypeName),
     });
 
     /// <summary>The members of Polhem's <c>PingRequest</c>, in its order, so the written body can be compared byte for byte.</summary>

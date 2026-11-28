@@ -10,3 +10,6 @@ Polhem.JsonRpc.Payload.PayloadStreamSealer
 Polhem.JsonRpc.Payload.PayloadStreamSealer.Count.get -> long
 Polhem.JsonRpc.Payload.PayloadStreamSealer.SealItem(object? value) -> System.Text.Json.JsonElement
 Polhem.JsonRpc.Payload.PayloadStreamSealer.SealResult(object? value) -> Polhem.JsonRpc.Payload.PayloadEnvelope!
+const Polhem.JsonRpc.Payload.GzipPayloadCompressor.DefaultMinBytesToCompress = 256 -> int
+Polhem.JsonRpc.Payload.GzipPayloadCompressor.GzipPayloadCompressor(long maxDecompressedBytes, int minBytesToCompress) -> void
+Polhem.JsonRpc.Payload.GzipPayloadCompressor.MinBytesToCompress.get -> int

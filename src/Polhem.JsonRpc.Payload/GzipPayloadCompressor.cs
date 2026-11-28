@@ -13,10 +13,15 @@ namespace Polhem.JsonRpc.Payload;
 /// An encoded body is decompressed without a key, so a deployment that cares requires encrypted calls
 /// (<c>IPayloadServerPolicy.GetMinimumFormat</c>).
 /// <para>
-/// A body that does not start with the gzip header (<c>1F 8B</c>) is read as it is, uncompressed. A body written by the
-/// built-in JSON codec, or by MessagePack, never starts with those bytes; a custom codec may, so a writer that leaves a
-/// body uncompressed must still compress one that starts with them. Writers leave small bodies uncompressed only once
-/// every reader accepts that (ADR-002, decision 2, amended).
+/// A body shorter than <see cref="MinBytesToCompress"/> is written uncompressed, because gzip costs more than it saves on
+/// it. A reader tells the two apart by the gzip header (<c>1F 8B</c>) alone: a body that starts with it is decompressed,
+/// under both limits, and any other is read as it is. A body that starts with the header is therefore always written
+/// compressed, whatever its length. A body written by the built-in JSON codec, or by MessagePack, never starts with
+/// those bytes; a custom codec may (ADR-002, decision 2, amended for 1.3.0).
+/// </para>
+/// <para>
+/// A reader before 1.1.0 cannot read an uncompressed body. A writer that still talks to one sets
+/// <see cref="MinBytesToCompress"/> to 0, which compresses every body.
 /// </para>
 /// </remarks>
 public sealed class GzipPayloadCompressor : IPayloadCompressor
@@ -24,19 +29,35 @@ public sealed class GzipPayloadCompressor : IPayloadCompressor
     /// <summary>The default limit on the decompressed size: 50 MiB.</summary>
     public const long DefaultMaxDecompressedBytes = 50L * 1024 * 1024;
 
-    /// <summary>Initializes a new instance with the default size limit.</summary>
+    /// <summary>The default length from which a body is compressed: 256 bytes.</summary>
+    public const int DefaultMinBytesToCompress = 256;
+
+    /// <summary>Initializes a new instance with the default size limit and threshold.</summary>
     public GzipPayloadCompressor() : this(DefaultMaxDecompressedBytes) { }
+
+    /// <summary>Initializes a new instance with the default threshold.</summary>
+    /// <param name="maxDecompressedBytes">The largest decompressed size accepted, in bytes.</param>
+    public GzipPayloadCompressor(long maxDecompressedBytes) : this(maxDecompressedBytes, DefaultMinBytesToCompress) { }
 
     /// <summary>Initializes a new instance.</summary>
     /// <param name="maxDecompressedBytes">The largest decompressed size accepted, in bytes.</param>
-    public GzipPayloadCompressor(long maxDecompressedBytes)
+    /// <param name="minBytesToCompress">
+    /// The length from which a body is compressed, in bytes; 0 compresses every body.
+    /// </param>
+    public GzipPayloadCompressor(long maxDecompressedBytes, int minBytesToCompress)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(maxDecompressedBytes);
+        ArgumentOutOfRangeException.ThrowIfNegative(minBytesToCompress);
         MaxDecompressedBytes = maxDecompressedBytes;
+        MinBytesToCompress = minBytesToCompress;
     }
 
     /// <summary>Gets the largest decompressed size accepted, in bytes.</summary>
     public long MaxDecompressedBytes { get; }
+
+    /// <summary>Gets the length from which a body is compressed, in bytes.</summary>
+    /// <remarks>A shorter body is written as it is, unless it starts with the gzip header.</remarks>
+    public int MinBytesToCompress { get; }
 
     /// <inheritdoc/>
     public string Name => "gzip";
@@ -48,6 +69,9 @@ public sealed class GzipPayloadCompressor : IPayloadCompressor
     public byte[] Compress(byte[] bytes)
     {
         ArgumentNullException.ThrowIfNull(bytes);
+        // IMPORTANT: a body left uncompressed must not start with the gzip header, or a reader would decompress it.
+        if (bytes.Length < MinBytesToCompress && !bytes.AsSpan().StartsWith(GzipHeader)) { return bytes; }
+
         using var output = new MemoryStream();
         using (var gzip = new GZipStream(output, CompressionLevel.Fastest, leaveOpen: true))
         {

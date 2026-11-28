@@ -147,7 +147,10 @@ public class PayloadStreamingTests
     [Fact(DisplayName = "Payload stream: the items and the result share one decompression budget on the client, so many small items cannot pass it")]
     public async Task InvokeStreamingAsync_ItemsPassBudget_Fail()
     {
-        var server = new InProcessTransport(Dispatcher(Options()));
+        // The server compresses every item, however short: a body sent uncompressed is never refused by the budget.
+        var serverOptions = Options();
+        serverOptions.Compressor = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress: 0);
+        var server = new InProcessTransport(Dispatcher(serverOptions));
         var connector = Connector(server, PayloadFormat.Encoded, Options(maxDecompressed: 3000));
         var items = 0;
 

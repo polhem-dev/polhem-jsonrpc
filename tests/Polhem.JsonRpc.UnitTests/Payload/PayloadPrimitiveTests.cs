@@ -51,6 +51,63 @@ public class PayloadPrimitiveTests
         Assert.Equal(json, new GzipPayloadCompressor().Decompress(compressed));
     }
 
+    [Theory(DisplayName = "Gzip: a body shorter than the threshold is written as it is, and one as long as the threshold is compressed")]
+    [InlineData(255, false)]
+    [InlineData(256, true)]
+    public void GzipCompress_AroundDefaultThreshold_CompressesFromIt(int length, bool compressed)
+    {
+        var body = Encoding.UTF8.GetBytes(new string('a', length));
+
+        var written = new GzipPayloadCompressor().Compress(body);
+
+        Assert.Equal(compressed, written.AsSpan().StartsWith((byte[])[0x1F, 0x8B]));
+        Assert.Equal(body, new GzipPayloadCompressor().Decompress(written));
+    }
+
+    [Fact(DisplayName = "Gzip: a body shorter than the threshold that starts with the gzip header is still compressed, so a reader does not take it for gzip")]
+    public void GzipCompress_ShortBodyStartingWithGzipHeader_IsCompressed()
+    {
+        byte[] body = [0x1F, 0x8B, 0x08, 0x00, 0x01, 0x02];
+
+        var written = new GzipPayloadCompressor().Compress(body);
+
+        Assert.NotEqual(body, written);
+        Assert.Equal(body, new GzipPayloadCompressor().Decompress(written));
+    }
+
+    [Fact(DisplayName = "Gzip: a threshold of 0 compresses every body, however short")]
+    public void GzipCompress_ZeroThreshold_CompressesEveryBody()
+    {
+        var compressor = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress: 0);
+
+        Assert.True(compressor.Compress("{}"u8.ToArray()).AsSpan().StartsWith((byte[])[0x1F, 0x8B]));
+    }
+
+    [Fact(DisplayName = "Gzip: a compressor made without a threshold compresses from 256 bytes")]
+    public void GzipConstructor_WithoutThreshold_Uses256()
+    {
+        Assert.Equal(256, new GzipPayloadCompressor().MinBytesToCompress);
+        Assert.Equal(256, new GzipPayloadCompressor(1024).MinBytesToCompress);
+    }
+
+    [Fact(DisplayName = "Gzip: a negative threshold is refused")]
+    public void GzipConstructor_NegativeThreshold_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => new GzipPayloadCompressor(1024, -1));
+    }
+
+    [Fact(DisplayName = "Gzip: a short body given the gzip header in place of its own is decompressed under the size limit, whatever the threshold")]
+    public void GzipDecompress_ShortGzipBombUnderThreshold_StopsAtLimit()
+    {
+        // Far shorter than the threshold, so no writer with the default would have compressed it; the reader decides by
+        // the header alone.
+        var bomb = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, 0).Compress(new byte[4096]);
+        Assert.True(bomb.Length < GzipPayloadCompressor.DefaultMinBytesToCompress);
+
+        Assert.Throws<InvalidDataException>(() => new GzipPayloadCompressor(1024).Decompress(bomb));
+        Assert.Throws<InvalidDataException>(() => new GzipPayloadCompressor().Decompress(bomb, 1024));
+    }
+
     [Fact(DisplayName = "AES-CBC-HMAC: the same data encrypts differently each time, because the IV is random")]
     public void AesCbcHmac_Encrypt_UsesFreshIv()
     {

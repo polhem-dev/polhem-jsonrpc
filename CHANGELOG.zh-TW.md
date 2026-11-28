@@ -35,6 +35,10 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 變更
 
+- **小的 payload body 寫出時不壓縮。** `GzipPayloadCompressor` 只在 encoded 或 encrypted body 達到
+  `MinBytesToCompress`（預設 256）bytes 時才壓縮，因為 gzip 會讓短的 body 寫入、讀取都變慢，輸出也常常變大。1.1.0
+  起的讀取端與 polhem-connector-js 都已經讀得了這種 body。仍有 1.0.0 讀取端的部署，請用新的建構子
+  `GzipPayloadCompressor(long, int)` 把門檻設為 0。見 ADR-002 決策 2 的 1.3.0 修訂。
 - **ProgId `rpc` 不再找得到。** JSON-RPC 2.0 保留以 `rpc.` 開頭的 method 名稱，所以 `rpc.Something` 這類方法會回
   `-32601 Method not found`。以前應用程式可以註冊名為 `rpc` 的 ProgId。
 - **`HttpTransport` 的一般呼叫會明確送出 `Accept: application/json`。** 設在 `HttpClient.DefaultRequestHeaders` 的 `Accept`

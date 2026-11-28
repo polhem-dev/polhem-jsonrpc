@@ -210,7 +210,28 @@ public class PayloadProcessorTests
             () => new PayloadProcessor(options).OpenRequest(envelope, typeof(VectorPing), s_key, Ping, out _));
     }
 
-    [Fact(DisplayName = "Processor: an encoded body written without compression opens, as a future writer may send a small one")]
+    [Fact(DisplayName = "Processor: an encoded body whose uncompressed JSON is replaced by a short gzip bomb is refused by the message's decompression budget")]
+    public void OpenRequest_TamperedEncodedBodyWithGzipHeader_StopsAtBudget()
+    {
+        var processor = CreateProcessor(false);
+        var written = PayloadEnvelope.Read(processor.Wrap(new VectorPing { ClientName = "a" }, PayloadFormat.Encoded));
+        Assert.False(written.Body.AsSpan().StartsWith((byte[])[0x1F, 0x8B]));
+        // Anybody on the path can rewrite an encoded body: here into gzip that expands to 64 KB.
+        var tampered = new PayloadEnvelope
+        {
+            Format = PayloadFormat.Encoded,
+            Body = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, 0).Compress(new byte[64 * 1024]),
+            TypeName = written.TypeName,
+        };
+        var budget = new PayloadDecompressionBudget(1024);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => processor.OpenRequest(tampered, typeof(VectorPing), null, budget, out _));
+
+        Assert.IsType<InvalidDataException>(ex.InnerException);
+        Assert.Equal(0, budget.Remaining);
+    }
+
+    [Fact(DisplayName = "Processor: an encoded body written without compression opens, as a writer sends one shorter than its threshold")]
     public void OpenRequest_UncompressedEncodedBody_Opens()
     {
         var envelope = new PayloadEnvelope

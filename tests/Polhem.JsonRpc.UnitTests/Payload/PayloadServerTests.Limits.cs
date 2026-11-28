@@ -107,7 +107,14 @@ public partial class PayloadServerTests
     [Fact(DisplayName = "Payload server: a body that fails past the decompression budget uses up the rest of it, so the next compressed call of the batch is refused")]
     public async Task Batch_BodyFailingPastBudget_ExhaustsTheBudget()
     {
-        var payloadOptions = new PayloadOptions { RequireFrame = true, TypeResolver = Registry(), MaxDecompressedBytesPerMessage = 1024 * 1024 };
+        // The small call must be compressed to be refused: a body sent uncompressed is never refused by the budget.
+        var payloadOptions = new PayloadOptions
+        {
+            RequireFrame = true,
+            TypeResolver = Registry(),
+            MaxDecompressedBytesPerMessage = 1024 * 1024,
+            Compressor = new GzipPayloadCompressor(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress: 0),
+        };
         var dispatcher = DispatcherFixture.Create(options => options.UsePayload(payloadOptions, new TestPolicy()));
         var rpc = new JsonRpcConnector(new InProcessTransport(dispatcher));
         var client = new PayloadProcessor(payloadOptions);
@@ -153,7 +160,8 @@ public partial class PayloadServerTests
     // Fails its first decompression with an exception that is not InvalidDataException, then decompresses as gzip.
     private sealed class FailingFirstCompressor : IPayloadCompressor
     {
-        private readonly GzipPayloadCompressor _gzip = new();
+        // Compresses every body, so the second call is compressed and an exhausted budget refuses it.
+        private readonly GzipPayloadCompressor _gzip = new(GzipPayloadCompressor.DefaultMaxDecompressedBytes, minBytesToCompress: 0);
         private int _calls;
 
         public string Name => _gzip.Name;
