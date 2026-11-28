@@ -1,15 +1,1 @@
 #nullable enable
-Polhem.JsonRpc.Payload.PayloadProcessor.CreateStreamOpener(string! method, Polhem.JsonRpc.Payload.PayloadEnvelope! request, byte[]? key) -> Polhem.JsonRpc.Payload.PayloadStreamOpener!
-Polhem.JsonRpc.Payload.PayloadProcessor.CreateStreamSealer(string! method, Polhem.JsonRpc.Payload.PayloadEnvelope! request, byte[]? key) -> Polhem.JsonRpc.Payload.PayloadStreamSealer!
-Polhem.JsonRpc.Payload.PayloadStreamOpener
-Polhem.JsonRpc.Payload.PayloadStreamOpener.Count.get -> long
-Polhem.JsonRpc.Payload.PayloadStreamOpener.OpenItem<T>(System.Text.Json.JsonElement? payload) -> T?
-Polhem.JsonRpc.Payload.PayloadStreamOpener.OpenResult(System.Text.Json.JsonElement? payload) -> object?
-Polhem.JsonRpc.Payload.PayloadStreamOpener.OpenResult<T>(System.Text.Json.JsonElement? payload) -> T?
-Polhem.JsonRpc.Payload.PayloadStreamSealer
-Polhem.JsonRpc.Payload.PayloadStreamSealer.Count.get -> long
-Polhem.JsonRpc.Payload.PayloadStreamSealer.SealItem(object? value) -> System.Text.Json.JsonElement
-Polhem.JsonRpc.Payload.PayloadStreamSealer.SealResult(object? value) -> Polhem.JsonRpc.Payload.PayloadEnvelope!
-const Polhem.JsonRpc.Payload.GzipPayloadCompressor.DefaultMinBytesToCompress = 256 -> int
-Polhem.JsonRpc.Payload.GzipPayloadCompressor.GzipPayloadCompressor(long maxDecompressedBytes, int minBytesToCompress) -> void
-Polhem.JsonRpc.Payload.GzipPayloadCompressor.MinBytesToCompress.get -> int

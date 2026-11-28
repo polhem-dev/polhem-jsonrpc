@@ -7,6 +7,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-11-28
+
 ### 新增
 
 - 串流回應（ADR-005）。第二個參數為 `IJsonRpcStream<{Action}Item>` 的方法，可在回傳 response 之前先送出項目，
@@ -220,7 +222,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 - `Polhem.JsonRpc.Client`：`JsonRpcConnector`，支援一般呼叫、notification 與 batch，`HttpTransport` 與攔截器。
   支援 trimming 與 Native AOT。
 
-[Unreleased]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.2.0...HEAD
+[Unreleased]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.0.0...v1.1.0
