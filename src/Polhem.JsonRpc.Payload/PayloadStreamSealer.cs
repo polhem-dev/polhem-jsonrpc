@@ -13,8 +13,10 @@ namespace Polhem.JsonRpc.Payload;
 /// is set, as an ordinary result does.
 /// <para>
 /// WARNING: two runs of the same request share a digest, so their parts can be joined into a stream the server never
-/// sent. Only replay protection stops a request from running twice: <see cref="PayloadOptions.RequireFrame"/>, a
-/// replay scope and a policy that requires unique sequence numbers, as for ordinary calls.
+/// sent. The binding does not stop a request from running twice; replay protection does, as for ordinary calls:
+/// <see cref="PayloadOptions.RequireFrame"/>, and a replay scope that covers every holder of the key with a policy that
+/// requires unique sequence numbers. <c>PayloadStreamingTests.Attack_ReplayStreamingRequest_IsRefusedWithReplayProtection</c>
+/// shows the second run refused.
 /// </para>
 /// <para>
 /// It is not thread-safe. The dispatcher seals the items of a call one at a time, in the order they are sent.

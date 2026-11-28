@@ -41,8 +41,16 @@ public class PayloadStreamingTests
         public bool RequiresUniqueSequence(JsonRpcRequestContext context) => ReplayScope is not null;
     }
 
+    private const int ReplayRejected = -32010;
+
     private static JsonRpcDispatcher Dispatcher(PayloadOptions options, Policy? policy = null) =>
-        DispatcherFixture.Create(server => server.UsePayload(options, policy ?? new Policy()));
+        DispatcherFixture.Create(server =>
+        {
+            server.UsePayload(options, policy ?? new Policy());
+            server.ExceptionMapper = (exception, _) => exception is ReplayRejectedException
+                ? new JsonRpcError(ReplayRejected, "Replay rejected")
+                : null;
+        });
 
     private static PayloadConnector Connector(IJsonRpcTransport transport, PayloadFormat format, PayloadOptions options) =>
         new(new JsonRpcConnector(transport), new PayloadProcessor(options), new PayloadConnectorOptions { Format = format, KeyProvider = () => s_key });
@@ -191,7 +199,7 @@ public class PayloadStreamingTests
 
     // ---- What a man in the middle can do to an encrypted stream ----
 
-    [Fact(DisplayName = "Payload attack: with replay protection on, the same streaming request sent again is refused, so two runs cannot be joined")]
+    [Fact(DisplayName = "Payload attack: with replay protection on, the same streaming request sent again is refused as a replay before it runs")]
     public async Task Attack_ReplayStreamingRequest_IsRefusedWithReplayProtection()
     {
         var options = Options();
@@ -204,7 +212,7 @@ public class PayloadStreamingTests
         var second = await transport.SendStreamingAsync(request, (_, _) => { items++; return ValueTask.CompletedTask; });
 
         Assert.True(first.IsSuccess);
-        Assert.False(second.IsSuccess);
+        Assert.Equal(ReplayRejected, second.Error!.Code);
         Assert.Equal(2, items);
     }
 

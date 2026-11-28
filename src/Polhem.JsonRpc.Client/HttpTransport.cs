@@ -220,7 +220,8 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
         using var content = CreateContent(body);
         using var message = new HttpRequestMessage(HttpMethod.Post, _endpoint) { Content = content };
         // Named on the request, so that an Accept in HttpClient.DefaultRequestHeaders is not added to it. A server takes
-        // text/event-stream as a caller that reads a stream, and answers it in that form (ADR-005, decision 7).
+        // text/event-stream as a caller that reads a stream, and the payload filter then seals even an ordinary method's
+        // result as the end of a stream, which an ordinary call cannot open (ADR-005, decision 7).
         message.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue(MediaTypeNames.Application.Json));
         using var response = await _httpClient.SendAsync(message, cancellationToken).ConfigureAwait(false);
         return await ReadResponsesAsync(response, cancellationToken).ConfigureAwait(false);

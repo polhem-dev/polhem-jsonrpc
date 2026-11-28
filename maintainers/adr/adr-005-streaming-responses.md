@@ -208,6 +208,9 @@ The final response protects only itself.
      streaming entry (`DispatchStreamingAsync`) is answered with a `0x04` result even when its method does not
      stream, with a count of 0. A streaming client therefore accepts `0x04` only, and still reads an ordinary method
      as a call with no items (decision 2).
+   - For HTTP, the streaming entry is chosen by the `Accept` header. A client must send `text/event-stream` only on a
+     call it reads as a stream: an ordinary encrypted call sent with it gets a `0x04` result that it cannot open as an
+     ordinary one. `HttpTransport` names `application/json` on its ordinary calls for this reason.
    - The alternative, a client that accepts `0x02` when no item arrived, was rejected. A man in the middle could cut
      the stream before its first item and end it with the `0x02` result of another call of the same method, which
      reopens the swap of ADR-003, decision 5.
