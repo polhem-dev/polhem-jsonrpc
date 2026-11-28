@@ -20,16 +20,29 @@ namespace Polhem.JsonRpc.ReadmeSnippets.Root
             #endregion
         }
 
+        public static async Task Streaming(JsonRpcConnector rpc)
+        {
+            #region readme: README.md#4
+            var countdown = await rpc.InvokeStreamingAsync<CountdownItem, CountdownResponse>(
+                "Calculator.Countdown", new CountdownRequest { From = 3 },
+                (item, cancellationToken) =>
+                {
+                    Console.WriteLine(item.Value);
+                    return ValueTask.CompletedTask;
+                });
+            #endregion
+        }
+
         public static void Filter(WebApplicationBuilder builder, string apiKey)
         {
-            #region readme: README.md#3
+            #region readme: README.md#5
             builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilter(apiKey)));
             #endregion
         }
 
         public static void Handler(string apiKey, Uri endpoint)
         {
-            #region readme: README.md#4
+            #region readme: README.md#6
             using var http = new HttpClient(new ApiKeyHandler(apiKey) { InnerHandler = new HttpClientHandler() }) { BaseAddress = endpoint };
             #endregion
         }
@@ -37,7 +50,7 @@ namespace Polhem.JsonRpc.ReadmeSnippets.Root
         public static async Task Payload(WebApplicationBuilder builder, PayloadOptions payloadOptions,
             JsonRpcConnector connector, AddRequest request, byte[] sessionKey)
         {
-            #region readme: README.md#5
+            #region readme: README.md#7
             // Server: the application supplies the key and the replay rules.
             builder.Services.AddJsonRpcServer(options => options.UsePayload(payloadOptions, new MyPayloadPolicy()));
 
@@ -66,7 +79,22 @@ namespace Polhem.JsonRpc.ReadmeSnippets.Root
     }
     #endregion
 
-    #region readme: README.md#3
+    public sealed class StreamingCalculator
+    {
+        #region readme: README.md#3
+        // "Calculator.Countdown": CountdownRequest in, CountdownItem items out, then CountdownResponse.
+        public async Task<CountdownResponse> Countdown(CountdownRequest request, IJsonRpcStream<CountdownItem> stream)
+        {
+            for (var value = request.From; value > 0; value--)
+            {
+                await stream.WriteAsync(new CountdownItem { Value = value });
+            }
+            return new CountdownResponse { Count = request.From };
+        }
+        #endregion
+    }
+
+    #region readme: README.md#5
     public sealed class ApiKeyFilter(string expectedKey) : IJsonRpcFilter
     {
         public ValueTask InvokeAsync(JsonRpcRequestContext context, JsonRpcFilterDelegate next)
@@ -81,7 +109,7 @@ namespace Polhem.JsonRpc.ReadmeSnippets.Root
     }
     #endregion
 
-    #region readme: README.md#4
+    #region readme: README.md#6
     public sealed class ApiKeyHandler(string key) : DelegatingHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)

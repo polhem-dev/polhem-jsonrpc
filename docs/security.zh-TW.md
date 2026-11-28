@@ -25,7 +25,9 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 
 | 防護 | 位置 |
 |------|------|
-| 只有 public、非泛型、恰好一個參數的 instance 方法才能成為 action。static 方法、屬性存取子與 `object` 宣告的方法都不是。 | `JsonRpcMethod.IsResolvableAction` |
+| 只有 public、非泛型、恰好一個參數（或第二個參數是 `IJsonRpcStream<T>` 時兩個參數）的 instance 方法才能成為 action。static 方法、屬性存取子與 `object` 宣告的方法都不是。 | `JsonRpcMethod.IsResolvableAction` |
+| ProgId `rpc` 一律找不到，因為規格保留以 `rpc.` 開頭的 method 名稱。 | `JsonRpcMethodName`、ADR-005 決策 3 |
+| 串流方法只在呼叫端能讀取串流的單一請求才會執行。notification、batch 裡的呼叫，以及不能讀取串流的呼叫端，都在方法執行前就被拒絕。 | `JsonRpcDispatcher`、ADR-005 決策 2 |
 | 名稱對應到多個候選方法時視為有歧義，以「找不到方法」回應；伺服器不會從中挑一個。 | `JsonRpcDispatcher` |
 | 預設只有型別符合 `{Action}Request` → `{Action}Response` 的方法可以呼叫，不符合慣例的 public 輔助方法會被當成不存在。policy 擲出例外時，該方法視為不可呼叫。 | `JsonRpcServerOptions.MethodPolicy` |
 | 查找之前，先限制 ProgId 與 action 的字元與長度。 | `JsonRpcDispatcher` |
@@ -88,6 +90,20 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 | 當下已載入的組件中，有對 `Polhem.JsonRpc.Server` 1.0 編譯的，dispatcher 就拒絕啟動；1.0 的傳輸類型數值不同。之後才載入的組件看不到。這項檢查沒有例外。 | `JsonRpcDispatcher`、ADR-001 決策 4 |
 | 套件只相依 .NET，端點另外相依 ASP.NET Core。本 repo 的建置遇到會傳給使用端的套件參考就失敗。 | ADR-001 決策 1 |
 
+## 串流回應
+
+串流呼叫在方法寫入期間會保持連線，用戶端讀取的是持續送來的資料
+（[ADR-005](../maintainers/adr/adr-005-streaming-responses.md)（英文），決策 7 與 8）。
+
+| 防護 | 位置 |
+|------|------|
+| 用戶端限制單一 event 與整條串流的大小。一行若會超過上限，用戶端不等這一行結束就拒絕。 | `HttpTransport.MaxStreamEventSize`、`HttpTransport.MaxStreamSize` |
+| 一段時間完全沒有資料（含 keep-alive 註解）的串流視為斷線，用戶端會中止請求，伺服器端的方法也隨之取消。 | `HttpTransport.StreamIdleTimeout` |
+| 串流裡帶 id 的請求會被拒絕，因為伺服器不能呼叫用戶端；指向其他請求的項目也會被拒絕。 | `HttpTransport`、`JsonRpcConnector` |
+| 加密呼叫的每個項目也會加密，HMAC 涵蓋請求的摘要、項目序號與 method。項目被丟棄、重複、調換，或從其他請求的串流移入，都無法開啟。 | `PayloadStreamSealer`、`PayloadStreamOpener`、ADR-005 決策 7 |
+| 結束加密串流的結果綁定項目數量。串流被截短，或以其他呼叫、一般呼叫的結果收尾，都無法開啟。 | ADR-005 決策 7 |
+| 用戶端讓同一條串流的項目與結果共用一份解壓預算。 | `PayloadOptions.MaxDecompressedBytesPerMessage` |
+
 ## 應用程式要負責的部分
 
 - **HTTPS。** payload 套件保護的是 `params` 與 `result`；請求的其餘部分，包括 method 名稱，沒有 HTTPS 就看得到。
@@ -100,7 +116,14 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
   需要時請提供共用的 `IPayloadReplayStore`。
 - **自訂傳輸層**要自己設定 `JsonRpcTransportInfo.Kind`，預設值是 HTTP。
 - **header 值。** 同名的多個 header 會以逗號合併（`JsonRpcTransportInfo.Headers`）；預期單一值的程式（例如 token）應拒絕含逗號的值。
-- **用戶端的回應大小。** HTTP 傳輸層會讀取整個回應；請以 `HttpClient.MaxResponseContentBufferSize` 限制。
+- **用戶端的回應大小。** HTTP 傳輸層會讀取整個一般回應；請以 `HttpClient.MaxResponseContentBufferSize` 限制。
+  串流另有自己的上限。
+- **長時間的連線。** 伺服器不限制方法寫出的項目數，因為項目由它自己的程式產生。請以主機的連線上限或 rate limiting
+  限制同時開啟的串流數。
+- **proxy 與壓縮。** 會緩衝回應的 proxy 會把所有項目扣到最後才送出，response 壓縮也一樣。請設定 proxy 直接轉送
+  `text/event-stream`，端點也不要套用壓縮。
+- **排在 payload filter 之後的 filter** 要包裝 `JsonRpcRequestContext.StreamItemSerializer`，不要取代它。取代會讓加密呼叫的項目
+  以未加密的形式送出，用戶端事後拒收也來不及保密。
 - **正式環境不要開啟 `IncludeExceptionDetails` 與 `AllowNoEncryption`。**
 
 ## 已知限制
@@ -113,4 +136,10 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
   `PayloadTypeRegistry` 允許的型別中解析；要排除這種情況，請以 `UnwrapResult<T>` 指定型別。
 - **結果在回程中可能被換成、或重放成同一個方法的另一個結果**，因為 `id` 沒有綁定。綁定它會讓每個用戶端都得追蹤 `id`，所以沒有這麼做。
 - **重放檢查在解密與解壓之後執行。** 每次重放會讓伺服器付出金鑰查詢、解密與解壓原本 body 的成本，但方法不會執行。
-- **Encoded payload 沒有驗證。** encoded 只是壓縮，不是保護；只有 encrypted payload 有驗證。
+- **Encoded payload 沒有驗證。** encoded 只是壓縮，不是保護；只有 encrypted payload 有驗證。串流的項目也是如此。
+- **同一個請求被執行兩次時，內容可能被拼接。** 加密串流的項目綁定它的請求。伺服器把同一個請求執行兩次時，網路上的攻擊者
+  可以把其中一次的前段項目接上另一次的其餘部分，讓用戶端看到伺服器從沒送出過的串流。只有防重放機制能擋下第二次執行
+  （見[重放的呼叫](#重放的呼叫)）；沒有它時，一般呼叫同樣可能被執行兩次（ADR-005 決策 7）。
+- **串流可能被錯誤提前結束。** 錯誤回應沒有驗證，所以網路上的攻擊者可以用錯誤提早結束串流。用戶端看到的是呼叫失敗，
+  而不是比較短的成功結果。
+- **keep-alive 註解不在任何 payload 內。** 被插入的註解只會重設用戶端的閒置計時器。

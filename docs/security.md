@@ -26,7 +26,9 @@ The server registers nothing: it finds a method from its name, so what it refuse
 
 | Protection | Where |
 |------------|-------|
-| Only a public, non-generic instance method with exactly one parameter can be an action. Static methods, property accessors and methods declared by `object` are not. | `JsonRpcMethod.IsResolvableAction` |
+| Only a public, non-generic instance method with exactly one parameter, or two when the second is an `IJsonRpcStream<T>`, can be an action. Static methods, property accessors and methods declared by `object` are not. | `JsonRpcMethod.IsResolvableAction` |
+| The ProgId `rpc` is never found, because the specification reserves method names that start with `rpc.`. | `JsonRpcMethodName`, ADR-005 decision 3 |
+| A streaming method runs only for a single request whose caller reads a stream. A notification, a call inside a batch, and a call from a caller that cannot read a stream are refused before the method runs. | `JsonRpcDispatcher`, ADR-005 decision 2 |
 | A name that matches more than one candidate is ambiguous and answered as not found; the server does not pick one. | `JsonRpcDispatcher` |
 | By default a method is callable only when its types follow `{Action}Request` → `{Action}Response`, so a public helper that does not follow it is answered as if it did not exist. A policy that throws makes the method not callable. | `JsonRpcServerOptions.MethodPolicy` |
 | The ProgId and the action are limited in characters and length before anything is looked up. | `JsonRpcDispatcher` |
@@ -89,6 +91,20 @@ scope. Without either, nothing is checked and a repeated call runs again (ADR-00
 | The dispatcher refuses to start when an assembly loaded at that moment was compiled against `Polhem.JsonRpc.Server` 1.0, whose transport kinds have other values. An assembly loaded later is not seen. There is no exception to this check. | `JsonRpcDispatcher`, ADR-001 decision 4 |
 | The packages depend on nothing but .NET, and ASP.NET Core for the endpoint. The repository's build fails on a package reference that would reach consumers. | ADR-001 decision 1 |
 
+## Streamed responses
+
+A streamed call keeps a connection open while the method writes, and the client reads data that keeps coming
+([ADR-005](../maintainers/adr/adr-005-streaming-responses.md), decisions 7 and 8).
+
+| Protection | Where |
+|------------|-------|
+| The client limits the size of one event and of the whole stream. It refuses a line that would pass the limit before the end of the line arrives. | `HttpTransport.MaxStreamEventSize`, `HttpTransport.MaxStreamSize` |
+| A stream that carries no data for a while, keep-alive comments included, counts as lost. The client aborts the request, which cancels the method on the server. | `HttpTransport.StreamIdleTimeout` |
+| The client refuses a request with an id inside a stream, because the server cannot call the client. It also refuses an item that names another request. | `HttpTransport`, `JsonRpcConnector` |
+| Every item of an encrypted call is encrypted too. Its HMAC covers the digest of the request, the item's sequence number and the method. An item that is dropped, repeated, reordered or moved in from the stream of another request fails to open. | `PayloadStreamSealer`, `PayloadStreamOpener`, ADR-005 decision 7 |
+| The result that ends an encrypted stream is bound to the number of items. A stream cut short fails to open, and so does a stream ended with the result of another call or of an ordinary call. | ADR-005 decision 7 |
+| The items and the result of a stream share one decompression budget on the client. | `PayloadOptions.MaxDecompressedBytesPerMessage` |
+
 ## What the application is responsible for
 
 - **HTTPS.** The payload packages protect `params` and `result`; the rest of the request, the method name included, is
@@ -106,8 +122,16 @@ scope. Without either, nothing is checked and a repeated call runs again (ADR-00
 - **A custom transport** sets `JsonRpcTransportInfo.Kind` itself; its default is HTTP.
 - **Header values.** Repeated headers of one name are joined with commas (`JsonRpcTransportInfo.Headers`); code that
   expects a single value, such as a token, refuses one that contains a comma.
-- **Response size on the client.** The HTTP transport reads a whole response; bound it with
-  `HttpClient.MaxResponseContentBufferSize`.
+- **Response size on the client.** The HTTP transport reads a whole ordinary response; bound it with
+  `HttpClient.MaxResponseContentBufferSize`. Streams have limits of their own.
+- **Long connections.** The server sets no limit on the items a method writes, because its own code writes them.
+  Limit the number of open streams with the host's connection limits or rate limiting.
+- **Proxies and compression.** A proxy that buffers the response holds every item back until the end; response
+  compression does the same. Configure proxies to pass `text/event-stream` through, and keep compression off the
+  endpoint.
+- **A filter that runs after the payload filter** wraps `JsonRpcRequestContext.StreamItemSerializer` rather than
+  replacing it. Replacing it sends the items of an encrypted call unencrypted, and the client refusing them comes too
+  late to keep them secret.
 - **Leaving `IncludeExceptionDetails` and `AllowNoEncryption` off** in production.
 
 ## Known limits
@@ -124,3 +148,11 @@ scope. Without either, nothing is checked and a repeated call runs again (ADR-00
 - **The replay check runs after decryption and decompression.** A replayed call costs the server the key lookup,
   decryption and decompression of the original body, once per replay; the method does not run.
 - **Encoded payloads are not authenticated.** Encoding is compression, not protection; only encrypted payloads are.
+  The same holds for the items of a stream.
+- **Two runs of the same request can be joined.** The items of an encrypted stream are bound to their request. When
+  the server runs the same request twice, a network attacker can join the first items of one run to the rest of the
+  other, so the client sees a stream the server never sent. Only replay protection stops the second run (see
+  [Replayed calls](#replayed-calls)); without it, an ordinary call can be run twice as well (ADR-005 decision 7).
+- **A stream can be ended with an error.** Error responses are not authenticated, so a network attacker can end a
+  stream early with one. The client then sees a failed call, not a shorter success.
+- **Keep-alive comments are outside every payload.** An inserted comment only resets the client's idle timer.

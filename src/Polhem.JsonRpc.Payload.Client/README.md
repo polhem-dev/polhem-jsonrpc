@@ -18,5 +18,7 @@ every encrypted call, so a key that changes after a sign-in is used from the nex
 fails, and is never sent in a lower format. Each call takes the next sequence number of the connector, or the number
 `SequenceGenerator` returns when the numbers must outlive it. The result is opened into the type the call asks for;
 `InvokeAsync<object>` resolves the type the envelope names, which must be registered with `PayloadOptions.TypeResolver`.
+`InvokeStreamingAsync<TItem, TResult>` makes a streamed call: each item is opened as it arrives, and an encrypted one is
+checked against the request and its place in the stream.
 
 Documentation and samples: https://github.com/polhem-dev/polhem-jsonrpc

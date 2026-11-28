@@ -3,7 +3,7 @@
 **English** | [繁體中文](README.zh-TW.md)
 
 A console application that calls [PayloadQuickStart.Server](../PayloadQuickStart.Server/README.md) with encrypted
-parameters, then sends a sequence number the server has already seen to show it refused. Start the server first, then,
+parameters, reads an encrypted stream, then sends a sequence number the server has already seen to show it refused. Start the server first, then,
 with the same `PayloadDemoKey`:
 
 ```bash
@@ -28,6 +28,9 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", new AddRequest 
   serializes, compresses, frames and encrypts the parameters, and reverses it for the result.
 - The method name and the direction are covered by the HMAC, so an encrypted request cannot be sent to another method,
   nor a result sent back as a request.
+- `InvokeStreamingAsync<CountdownItem, CountdownResponse>` reads `Calculator.Countdown` as a stream. Each item is opened
+  as it arrives and checked against this request and its place in the stream, so an item that is dropped, repeated,
+  reordered or moved in from another call fails to open.
 - Calls are encrypted unless the options or the call name another format. Each call takes the next sequence number of
   the connector; a second connector that numbers from 1 again under the same client id is answered with an error
   (`-32005` in this sample). `PayloadConnectorOptions.SequenceGenerator` keeps the numbers going across connectors.

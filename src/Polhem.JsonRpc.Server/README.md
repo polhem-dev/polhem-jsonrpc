@@ -23,6 +23,10 @@ public sealed class Calculator
 }
 ```
 
+A method can also send items before its response: it takes an `IJsonRpcStream<{Action}Item>` as a second parameter,
+and a transport that can deliver the items calls it through `JsonRpcDispatcher.DispatchStreamingAsync`.
+`InProcessTransport.SendStreamingAsync` does so in process.
+
 The dispatcher resolves methods by reflection, so it does not support Native AOT. Under Native AOT its constructor
 throws `InvalidOperationException`, because it cannot check which loaded code was compiled against
 `Polhem.JsonRpc.Server` 1.0.

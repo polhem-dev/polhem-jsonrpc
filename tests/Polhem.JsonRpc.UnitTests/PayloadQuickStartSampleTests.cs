@@ -52,6 +52,21 @@ public sealed class PayloadQuickStartSampleTests : IDisposable
         Assert.Equal(5, sum!.Sum);
     }
 
+    [Fact(DisplayName = "PayloadQuickStart sample: an encrypted Calculator.Countdown streams its items through PayloadConnector, then answers with their count")]
+    public async Task CalculatorCountdown_PayloadConnector_ReturnsItemsThenCount()
+    {
+        var (connector, key) = Connect();
+        var rpc = new PayloadConnector(connector, CreateProcessor(), new PayloadConnectorOptions { KeyProvider = () => key });
+        var values = new List<int>();
+
+        var result = await rpc.InvokeStreamingAsync<CountdownItem, CountdownResponse>(
+            "Calculator.Countdown", new CountdownRequest { From = 3 },
+            (item, _) => { values.Add(item.Value); return ValueTask.CompletedTask; });
+
+        Assert.Equal([3, 2, 1], values);
+        Assert.Equal(3, result!.Count);
+    }
+
     [Fact(DisplayName = "PayloadQuickStart sample: a connector that numbers from 1 again under the same client id is refused with -32005")]
     public async Task CalculatorAdd_RestartedConnector_IsRefused()
     {

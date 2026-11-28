@@ -3,7 +3,7 @@
 [English](README.md) | **繁體中文**
 
 以 ASP.NET Core minimal API 架設的 JSON-RPC 伺服器，在 `http://localhost:5080/api` 回應 `Calculator.Add`、
-`Calculator.Divide` 與 `Calculator.Log`。
+`Calculator.Divide`、`Calculator.Log`，以及串流方法 `Calculator.Countdown`。
 
 ```bash
 dotnet run --project samples/QuickStart.Server
@@ -41,5 +41,6 @@ public AddResponse Add(AddRequest request) => new() { Sum = request.A + request.
 - request 與 response 類別放在 [QuickStart.Contracts](../QuickStart.Contracts)，用戶端也引用它，兩端用同一套型別。
 - 要回傳特定錯誤就丟 `JsonRpcErrorException`，像 `Divide` 那樣。其他例外一律回 `-32603 Internal error`，
   不會帶出例外訊息。
+- `Countdown` 是串流方法。它的第二個參數 `IJsonRpcStream<CountdownItem>` 每寫出一個數字就送給用戶端，最後一個之後才是 response。
 
 用 [QuickStart.Client](../QuickStart.Client/README.zh-TW.md) 呼叫它。

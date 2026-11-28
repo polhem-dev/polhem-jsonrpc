@@ -4,7 +4,7 @@
 
 A JSON-RPC server whose parameters and results travel encrypted, with replay protection: the optional
 `Polhem.JsonRpc.Payload.Server` package on top of [QuickStart.Server](../QuickStart.Server/README.md). It answers
-`Calculator.Add` at `http://localhost:5081/api`.
+`Calculator.Add` and the streaming `Calculator.Countdown` at `http://localhost:5081/api`.
 
 Both ends need the same 64-byte demo key, from which each client's own key is derived. Generate one and export it in
 each terminal:
@@ -49,7 +49,8 @@ public PayloadFormat GetMinimumFormat(JsonRpcRequestContext context) => PayloadF
   answered `-32602 Invalid params` before its body is read.
 
 - The method itself (`Calculator.cs`) is the same as without the envelope: the filter opens the request before the
-  call and seals the result after it, in the format and codec the request used.
+  call and seals the result after it, in the format and codec the request used. For `Countdown` it also seals each
+  item as it is written, bound to the request and to its place in the stream.
 - The server decides the type a request decodes into, the parameter type of the method, and the `type` the client
   writes is only checked against it. So no contract type is registered: the methods the server exposes are the
   allow-list.

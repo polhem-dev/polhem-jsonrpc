@@ -2,8 +2,8 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-A console application that calls [QuickStart.Server](../QuickStart.Server/README.md): a call, an error, a notification
-and a batch. Start the server first, then:
+A console application that calls [QuickStart.Server](../QuickStart.Server/README.md): a call, an error, a notification,
+a batch and a streamed call. Start the server first, then:
 
 ```bash
 dotnet run --project samples/QuickStart.Client
@@ -23,6 +23,9 @@ var first = batch.Add<AddResponse>("Calculator.Add", new AddRequest { A = 2, B =
 await batch.SendAsync();
 Console.WriteLine((await first)!.Sum);
 ```
+
+A streamed call, `InvokeStreamingAsync<CountdownItem, CountdownResponse>`, hands each item of `Calculator.Countdown`
+to a callback as it arrives, then returns the response.
 
 An error answer is thrown as `JsonRpcErrorException`, with the server's code and message. The request and response
 classes come from [QuickStart.Contracts](../QuickStart.Contracts), the project the server uses too.

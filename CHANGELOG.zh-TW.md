@@ -7,6 +7,44 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ## [Unreleased]
 
+### 新增
+
+- 串流回應（ADR-005）。第二個參數為 `IJsonRpcStream<{Action}Item>` 的方法，可在回傳 response 之前先送出項目，
+  例如邊產生邊送出的回答文字：
+  - 每個項目以 `rpc.item` notification 送到呼叫端，response 最後才送出。
+  - 透過 HTTP 時，送出 `Accept: text/event-stream` 的呼叫端會收到 server-sent events。
+  - `JsonRpcConnector.InvokeStreamingAsync<TItem, TResult>` 每收到一個項目就交給 callback。
+  - `HttpTransport` 與 `InProcessTransport` 實作新的 `IJsonRpcStreamingTransport`。
+  - `HttpTransport.MaxStreamEventSize`、`MaxStreamSize` 與 `StreamIdleTimeout` 限制用戶端讀取的量與等待時間。
+  - `JsonRpcHttpOptions.StreamKeepAliveInterval` 在方法沒有寫入時送出註解行，讓 proxy 不會斷開連線。
+  - 自訂的傳輸層以 `IJsonRpcStreamSink` 呼叫 `JsonRpcDispatcher.DispatchStreamingAsync`。
+- 呼叫端不能讀取串流時，以及放在 batch 裡時，串流方法不會執行，而是回 `-32600`，`data.reason` 為 `streaming-required`
+  或 `streaming-not-allowed-in-batch`。
+- 加密串流：
+  - `PayloadConnector.InvokeStreamingAsync<TItem, TResult>` 以 payload 外殼發出串流呼叫。
+  - `PayloadFilter` 以請求的格式封裝每個項目。
+  - 自行封裝的程式可用 `PayloadProcessor.CreateStreamSealer` 與 `CreateStreamOpener`。
+  - filter 可從 `JsonRpcRequestContext.AcceptsStream` 得知呼叫端是否讀取串流，並以 `JsonRpcRequestContext.StreamItemSerializer`
+    替換項目的序列化方式。
+
+### 安全性
+
+- 加密串流呼叫的項目會加密，並在 HMAC 下綁定請求的摘要、項目在串流中的位置與 method；結束串流的結果綁定項目數量。
+  項目被丟棄、重複、調換或從別的呼叫移入，以及串流被截短或以別的結果收尾，都會無法開啟。同一個請求被執行兩次時，兩次的內容
+  仍可能被拼接，除非防重放機制拒絕第二次。線上格式與供其他用戶端對照的固定向量見 ADR-005 決策 7。
+
+### 變更
+
+- **ProgId `rpc` 不再找得到。** JSON-RPC 2.0 保留以 `rpc.` 開頭的 method 名稱，所以 `rpc.Something` 這類方法會回
+  `-32601 Method not found`。以前應用程式可以註冊名為 `rpc` 的 ProgId。
+- **`HttpTransport` 的一般呼叫會明確送出 `Accept: application/json`。** 設在 `HttpClient.DefaultRequestHeaders` 的 `Accept`
+  不會再套用到一般呼叫。否則當該 `Accept` 含有 `text/event-stream` 時，伺服器會把加密的一般呼叫當成串流回應，呼叫端無法開啟。
+  若 proxy 需要別的值，請在 `DelegatingHandler` 裡設定。
+- **method policy 會看到串流方法。** 以前兩個參數的方法一律不會被解析，所以 `IJsonRpcMethodPolicy` 從沒看過這種方法。
+  現在第二個參數是 `IJsonRpcStream<T>` 的方法會被解析並交給 policy。`JsonRpcNamingConventionPolicy` 在項目型別名為
+  `{Action}Item` 時接受它；不看參數就判斷的 policy 也會接受它。既有方法都沒有這種參數。
+- polhem-connector-js 在實作 ADR-005 之前無法呼叫串流方法；其他呼叫不受影響。
+
 ## [1.2.0] - 2026-10-05
 
 ### 新增

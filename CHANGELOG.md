@@ -7,6 +7,50 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+
+- Streamed responses (ADR-005). A method that takes an `IJsonRpcStream<{Action}Item>` as a second parameter sends
+  items before its response, such as the text of an answer as it is written:
+  - Each item reaches the caller as an `rpc.item` notification, and the response comes last.
+  - Over HTTP, a caller that sends `Accept: text/event-stream` gets server-sent events.
+  - `JsonRpcConnector.InvokeStreamingAsync<TItem, TResult>` hands each item to a callback as it arrives.
+  - `HttpTransport` and `InProcessTransport` implement the new `IJsonRpcStreamingTransport`.
+  - `HttpTransport.MaxStreamEventSize`, `MaxStreamSize` and `StreamIdleTimeout` bound what a client reads.
+  - `JsonRpcHttpOptions.StreamKeepAliveInterval` writes a comment while a method is quiet, so that proxies keep the
+    connection open.
+  - A transport of your own calls `JsonRpcDispatcher.DispatchStreamingAsync` with an `IJsonRpcStreamSink`.
+- A streaming method is refused, without running, for a caller that cannot read a stream and inside a batch. The
+  error is `-32600`, with a `data.reason` of `streaming-required` or `streaming-not-allowed-in-batch`.
+- Encrypted streams.
+  - `PayloadConnector.InvokeStreamingAsync<TItem, TResult>` makes a streamed call with the payload envelope.
+  - `PayloadFilter` seals each item in the format of the request.
+  - `PayloadProcessor.CreateStreamSealer` and `CreateStreamOpener` do the same for code that seals by hand.
+  - A filter learns whether the caller reads a stream from `JsonRpcRequestContext.AcceptsStream`, and can replace how
+    items are serialized with `JsonRpcRequestContext.StreamItemSerializer`.
+
+### Security
+
+- The items of an encrypted streamed call are encrypted and bound under the HMAC to the digest of the request, to their
+  place in the stream and to the method. The result that ends the stream is bound to the number of items. An item
+  that is dropped, repeated, reordered or moved in from another call fails to open, and so does a stream cut short or
+  ended with another result. Two runs of the same request can still be joined unless replay protection refuses the
+  second. The wire format, with fixed vectors for other clients, is in ADR-005, decision 7.
+
+### Changed
+
+- **The ProgId `rpc` is no longer found.** JSON-RPC 2.0 reserves method names that start with `rpc.`, so a method
+  named `rpc.Something` is answered with `-32601 Method not found`. Before, an application could register a ProgId
+  named `rpc`.
+- **`HttpTransport` names `Accept: application/json` on ordinary calls.** An `Accept` header set in
+  `HttpClient.DefaultRequestHeaders` no longer reaches them. Without this, an `Accept` that included
+  `text/event-stream` made the server answer an encrypted ordinary call as a stream, which the call could not open.
+  Set the header in a `DelegatingHandler` if a proxy needs another value.
+- **Method policies see streaming methods.** A method with two parameters was never resolved before, so no
+  `IJsonRpcMethodPolicy` saw one. A method whose second parameter is an `IJsonRpcStream<T>` is now resolved and passed to
+  the policy. `JsonRpcNamingConventionPolicy` accepts it when its item type is named `{Action}Item`. A policy that
+  decides without looking at the parameters admits it as well; no existing method takes such a parameter.
+- polhem-connector-js cannot call streaming methods until it implements ADR-005. Its other calls are unchanged.
+
 ## [1.2.0] - 2026-10-05
 
 ### Added

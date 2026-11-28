@@ -13,7 +13,7 @@
 拆成多個 NuGet 套件發佈，應用程式只引用需要的部分。
 
 它是依約定運作的 JSON-RPC，不是通用的 JSON-RPC：方法名為 `ProgId.Action`，傳入一個 request 類別、傳出一個 response 類別，
-依這個約定找到方法，不需要註冊。理由與它排除的場景見[設計取向與不適用的場景](#設計取向與不適用的場景)。
+回應前也可以先[串流送出項目](#串流回應)；依這個約定找到方法，不需要註冊。理由與它排除的場景見[設計取向與不適用的場景](#設計取向與不適用的場景)。
 
 套件已發佈在 [nuget.org](https://www.nuget.org/packages?q=Polhem.JsonRpc)；每一版的變更見 [CHANGELOG](CHANGELOG.zh-TW.md)。
 
@@ -76,14 +76,59 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", new AddRequest 
 
 | 步驟 | 規則 |
 |------|------|
-| 名稱 | `ProgId.Action`。ProgId 可用英數字、底線、連字號；action 可用英數字、底線；各最多 64 字。action 比對區分大小寫；ProgId 原樣交給 factory。 |
+| 名稱 | `ProgId.Action`。ProgId 可用英數字、底線、連字號；action 可用英數字、底線；各最多 64 字。action 比對區分大小寫；ProgId 原樣交給 factory。ProgId `rpc` 由規格保留，一律找不到。 |
 | 物件 | 由應用程式的 `IJsonRpcObjectFactory.CreateObject(progId, context)` 建立呼叫要執行的物件，回傳 `null` 代表不認得這個 ProgId。呼叫結束後物件會交給 `ReleaseObjectAsync`。 |
-| Action | 該物件上公開、非泛型、恰好一個參數的實例方法。同名而符合條件的方法有一個以上時視為不明確，當作找不到。 |
-| 約定 | 參數型別名為 `{Action}Request`、回傳型別（或 `Task<T>`／`ValueTask<T>` 的結果型別）名為 `{Action}Response` 的方法才能被呼叫：`AddResponse Add(AddRequest request)`。其他公開方法一律當作不存在。要換規則就設定 `JsonRpcServerOptions.MethodPolicy`。 |
+| Action | 該物件上公開、非泛型、恰好一個參數的實例方法；第二個參數是 `IJsonRpcStream<T>` 時可以有兩個參數（[串流回應](#串流回應)）。同名而符合條件的方法有一個以上時視為不明確，當作找不到。 |
+| 約定 | 參數型別名為 `{Action}Request`、回傳型別（或 `Task<T>`／`ValueTask<T>` 的結果型別）名為 `{Action}Response` 的方法才能被呼叫：`AddResponse Add(AddRequest request)`。串流方法的項目型別名為 `{Action}Item`。其他公開方法一律當作不存在。要換規則就設定 `JsonRpcServerOptions.MethodPolicy`。 |
 | 參數 | `params` 必須是 JSON 物件，反序列化成 request（預設 camelCase 名稱）。沒有 `params` 或為陣列時回 `-32602 Invalid params`。 |
 | 結果 | 回傳的 response 物件成為 `result`。 |
 | Id | 字串、整數或 `null`，原樣回傳。帶小數或指數的數字（`1.0`、`1e2`），或超出 64 位元整數的數字，會回 `-32600 Invalid Request` 且 id 為 `null`，因為規格不建議使用這些值；請使用整數或字串。 |
 | 錯誤 | 名稱、物件或 action 找不到時回 `-32601 Method not found`。丟 `JsonRpcErrorException` 可回傳自訂的錯誤碼與訊息；其他例外一律回 `-32603 Internal error`，不帶出例外訊息。 |
+
+## 串流回應
+
+方法可以在回傳 response 之前先送出項目，例如邊產生邊送出的回答文字。做法是加上第二個參數，也就是串流寫入器，
+項目型別依 action 命名：
+
+```csharp
+// 「Calculator.Countdown」：傳入 CountdownRequest，送出 CountdownItem 項目，最後回傳 CountdownResponse。
+public async Task<CountdownResponse> Countdown(CountdownRequest request, IJsonRpcStream<CountdownItem> stream)
+{
+    for (var value = request.From; value > 0; value--)
+    {
+        await stream.WriteAsync(new CountdownItem { Value = value });
+    }
+    return new CountdownResponse { Count = request.From };
+}
+```
+
+用戶端每收到一個項目就交給 callback，最後取得結果：
+
+```csharp
+var countdown = await rpc.InvokeStreamingAsync<CountdownItem, CountdownResponse>(
+    "Calculator.Countdown", new CountdownRequest { From = 3 },
+    (item, cancellationToken) =>
+    {
+        Console.WriteLine(item.Value);
+        return ValueTask.CompletedTask;
+    });
+```
+
+- **線上格式。** 用戶端要求 `text/event-stream`，伺服器以 server-sent events 回應：每個項目一則 `rpc.item`
+  notification，`params` 帶請求的 `id` 與項目 `value`，最後是 response。一次呼叫仍是一個 HTTP 請求，沒有 session，
+  也不能續傳。格式記在 [ADR-005](maintainers/adr/adr-005-streaming-responses.md)（英文），供其他語言的用戶端實作。
+- **誰能呼叫。** 呼叫端不能讀取串流時，串流方法不會執行：這種呼叫，以及放在 batch 裡的同一個呼叫，會回 `-32600`，
+  `data.reason` 為 `streaming-required` 或 `streaming-not-allowed-in-batch`。以串流方式呼叫一般方法，會得到零個項目的回應。
+  因此把既有方法改成串流方法，會弄壞目前呼叫它的用戶端；請另外新增方法。
+- **速度與取消。** `WriteAsync` 等傳輸層收下項目才完成，所以讀取慢的用戶端會讓方法跟著變慢；可以從多個執行緒呼叫。
+  用戶端斷線時 `stream.CancellationToken` 會被取消，請把它傳給耗時的工作。
+- **用戶端的上限。** `HttpTransport.MaxStreamEventSize`（4 MiB）、`MaxStreamSize`（64 MiB）與 `StreamIdleTimeout`
+  （60 秒完全沒有資料）達到時會中止請求。串流的標頭到達後 `HttpClient.Timeout` 就不再作用，要限制整次呼叫請設定
+  `JsonRpcClientOptions.Timeout`。
+- **經過 proxy。** 伺服器在 `JsonRpcHttpOptions.StreamKeepAliveInterval`（15 秒）沒有寫入時送出一行 SSE 註解，
+  讓 proxy 不會因閒置而斷線。proxy 必須不緩衝地轉送串流：回應以 `X-Accel-Buffering: no` 要求 nginx 這麼做，其他 proxy
+  需自行設定，端點也不要套用 response 壓縮。
+- **同一個程序內。** `InProcessTransport` 也能串流，項目與 response 都相同。
 
 ## 設計取向與不適用的場景
 
@@ -97,17 +142,17 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", new AddRequest 
 Model Context Protocol 或以太坊節點的 API，它們使用 `textDocument/didOpen`、`eth_call` 這類名稱與位置參數；
 這類需求適合 [StreamJsonRpc](https://github.com/microsoft/vs-streamjsonrpc) 或
 [MCP C# SDK](https://github.com/modelcontextprotocol/csharp-sdk)。它們也不提供伺服器反過來呼叫前端的全雙工連線：
-一次呼叫就是一個 HTTP 請求與它的回應。
+一次呼叫就是一個 HTTP 請求與它的回應，回應結束前可以先[串流送出項目](#串流回應)。
 
 ## 範例
 
 | 範例 | 示範內容 |
 |------|----------|
 | [QuickStart.Server](samples/QuickStart.Server/README.zh-TW.md) | 以 ASP.NET Core minimal API 架設伺服器 |
-| [QuickStart.Client](samples/QuickStart.Client/README.zh-TW.md) | 從主控台程式發出一般呼叫、處理錯誤、notification 與 batch |
+| [QuickStart.Client](samples/QuickStart.Client/README.zh-TW.md) | 從主控台程式發出一般呼叫、處理錯誤、notification、batch 與串流呼叫 |
 | [QuickStart.Contracts](samples/QuickStart.Contracts) | 兩端共用的 request 與 response 類別 |
 | [PayloadQuickStart.Server](samples/PayloadQuickStart.Server/README.zh-TW.md) | 伺服器端：加密的參數與結果，以及防重放 |
-| [PayloadQuickStart.Client](samples/PayloadQuickStart.Client/README.zh-TW.md) | 主控台程式以 `PayloadConnector` 做同一件事，含重複的序號被拒絕 |
+| [PayloadQuickStart.Client](samples/PayloadQuickStart.Client/README.zh-TW.md) | 主控台程式以 `PayloadConnector` 做同一件事，含加密串流與重複的序號被拒絕 |
 
 ## 擴充點
 
@@ -162,7 +207,10 @@ var rpc = new PayloadConnector(connector, new PayloadProcessor(payloadOptions), 
 var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", request);
 ```
 
-兩端使用相同的 `PayloadOptions` 設定；金鑰如何協商由應用程式決定。要自行封裝的用戶端，則在 `JsonRpcConnector` 前後
+兩端使用相同的 `PayloadOptions` 設定；金鑰如何協商由應用程式決定。
+串流呼叫用 `PayloadConnector.InvokeStreamingAsync`。每個項目都以請求的格式傳送，加密項目綁定它的請求與它在串流中的位置，
+所以項目被丟棄、重複、調換、從別的呼叫移入，或串流被截短，都會無法開啟。同一個請求被執行兩次時，兩次的內容仍可能被拼接，
+除非防重放機制拒絕第二次；見 [docs/security.zh-TW.md](docs/security.zh-TW.md)。要自行封裝的用戶端，則在 `JsonRpcConnector` 前後
 呼叫 `PayloadProcessor.WrapRequest` 與 `UnwrapResult`。[PayloadQuickStart](samples/PayloadQuickStart.Server/README.zh-TW.md)
 範例完整跑過一遍，[ADR-002](maintainers/adr/adr-002-payload-packages.md)（英文）說明格式，其他用戶端可依此實作。
 
@@ -174,7 +222,8 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", request);
 ## 設計
 
 套件切分與主要設計取捨的理由，記錄在 [ADR-001](maintainers/adr/adr-001-package-split-and-design.md)（英文）；payload 套件的理由在
-[ADR-002](maintainers/adr/adr-002-payload-packages.md)（英文）。
+[ADR-002](maintainers/adr/adr-002-payload-packages.md)（英文）；串流回應的理由在
+[ADR-005](maintainers/adr/adr-005-streaming-responses.md)（英文）。
 
 ## 參與貢獻
 
