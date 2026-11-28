@@ -30,4 +30,9 @@ is named `{Action}Response`. Filters
 (`IJsonRpcFilter`) run around every call, for authorization or for rewriting parameters and results. An MVC
 controller can serve the endpoint too, through `JsonRpcHttpHandler.HandleAsync(HttpContext)`.
 
+A method that takes an `IJsonRpcStream<{Action}Item>` as a second parameter streams items before its response. The
+endpoint answers a caller that sends `Accept: text/event-stream` with server-sent events, and writes a keep-alive
+comment while the method is quiet (`JsonRpcHttpOptions.StreamKeepAliveInterval`). Keep proxies and response
+compression from buffering the endpoint.
+
 Documentation and samples: https://github.com/polhem-dev/polhem-jsonrpc

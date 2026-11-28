@@ -3,7 +3,7 @@
 [English](README.md) | **繁體中文**
 
 參數與結果以加密方式傳輸、並有防重放保護的 JSON-RPC 伺服器：在 [QuickStart.Server](../QuickStart.Server/README.zh-TW.md)
-之上加上選用套件 `Polhem.JsonRpc.Payload.Server`。在 `http://localhost:5081/api` 回應 `Calculator.Add`。
+之上加上選用套件 `Polhem.JsonRpc.Payload.Server`。在 `http://localhost:5081/api` 回應 `Calculator.Add` 與串流方法 `Calculator.Countdown`。
 
 兩端需要同一把 64 bytes 的示範金鑰，每個用戶端自己的金鑰由它推導而來。產生一把，並在每個終端機匯出：
 
@@ -44,6 +44,7 @@ public PayloadFormat GetMinimumFormat(JsonRpcRequestContext context) => PayloadF
   才能讓防重放檢查無法被略過。低於此格式的呼叫會在讀取內容之前就回 `-32602 Invalid params`。
 
 - 方法本身（`Calculator.cs`）和不用外殼時一樣：filter 在呼叫前開啟請求、呼叫後以請求的格式與 codec 封裝結果。
+  對 `Countdown`，filter 也在每個項目寫出時就封裝它，並綁定請求與項目在串流中的位置。
 - 請求解碼成什麼型別由伺服器決定（方法的參數型別），用戶端寫的 `type` 只拿來比對。因此不需要登錄任何合約型別：
   伺服器公開的方法就是白名單。
 - 防重放範圍必須涵蓋這把金鑰的所有持有者，否則攔截到的呼叫換到使用同一把金鑰的另一個範圍重送，就會再次被接受。

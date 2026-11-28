@@ -2,8 +2,8 @@
 
 [English](README.md) | **繁體中文**
 
-呼叫 [QuickStart.Server](../QuickStart.Server/README.zh-TW.md) 的主控台程式：一般呼叫、錯誤、notification
-與 batch。先啟動伺服器，再執行：
+呼叫 [QuickStart.Server](../QuickStart.Server/README.zh-TW.md) 的主控台程式：一般呼叫、錯誤、notification、
+batch 與串流呼叫。先啟動伺服器，再執行：
 
 ```bash
 dotnet run --project samples/QuickStart.Client
@@ -23,6 +23,9 @@ var first = batch.Add<AddResponse>("Calculator.Add", new AddRequest { A = 2, B =
 await batch.SendAsync();
 Console.WriteLine((await first)!.Sum);
 ```
+
+串流呼叫 `InvokeStreamingAsync<CountdownItem, CountdownResponse>` 每收到 `Calculator.Countdown` 的一個項目就交給 callback，
+最後回傳 response。
 
 伺服器回傳的錯誤會以 `JsonRpcErrorException` 丟出，帶有伺服器給的錯誤碼與訊息。request 與 response 類別來自
 [QuickStart.Contracts](../QuickStart.Contracts)，和伺服器用的是同一個專案。

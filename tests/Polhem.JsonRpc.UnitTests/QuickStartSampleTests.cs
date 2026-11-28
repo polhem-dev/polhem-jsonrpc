@@ -45,4 +45,17 @@ public sealed class QuickStartSampleTests(WebApplicationFactory<Calculator> fact
         Assert.Equal(5, (await first)!.Sum);
         Assert.Equal(9, (await second)!.Sum);
     }
+
+    [Fact(DisplayName = "QuickStart sample: Calculator.Countdown streams its items over HTTP, then answers with their count")]
+    public async Task CalculatorCountdown_StreamedCall_ReturnsItemsThenCount()
+    {
+        var values = new List<int>();
+
+        var result = await Connect().InvokeStreamingAsync<CountdownItem, CountdownResponse>(
+            "Calculator.Countdown", new CountdownRequest { From = 3 },
+            (item, _) => { values.Add(item.Value); return ValueTask.CompletedTask; });
+
+        Assert.Equal([3, 2, 1], values);
+        Assert.Equal(3, result!.Count);
+    }
 }

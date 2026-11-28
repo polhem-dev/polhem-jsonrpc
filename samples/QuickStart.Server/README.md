@@ -2,8 +2,8 @@
 
 **English** | [繁體中文](README.zh-TW.md)
 
-A JSON-RPC server on ASP.NET Core minimal APIs. It answers `Calculator.Add`, `Calculator.Divide` and
-`Calculator.Log` at `http://localhost:5080/api`.
+A JSON-RPC server on ASP.NET Core minimal APIs. It answers `Calculator.Add`, `Calculator.Divide`,
+`Calculator.Log` and the streaming `Calculator.Countdown` at `http://localhost:5080/api`.
 
 ```bash
 dotnet run --project samples/QuickStart.Server
@@ -42,5 +42,7 @@ public AddResponse Add(AddRequest request) => new() { Sum = request.A + request.
   references too, so both sides use the same types.
 - Throw `JsonRpcErrorException` to answer with a specific error, as `Divide` does. Any other exception is answered with
   `-32603 Internal error`, without its message.
+- `Countdown` is a streaming method. Its second parameter, an `IJsonRpcStream<CountdownItem>`, sends each number to
+  the client as it is written, and the response follows the last one.
 
 Call it with [QuickStart.Client](../QuickStart.Client/README.md).

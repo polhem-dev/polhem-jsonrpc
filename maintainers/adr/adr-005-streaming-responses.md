@@ -2,7 +2,7 @@
 
 ## Status
 
-**Proposed (2026-11-28)**. Extends [ADR-001](adr-001-package-split-and-design.md) and
+**Accepted (2026-11-28)**. Extends [ADR-001](adr-001-package-split-and-design.md) and
 [ADR-003](adr-003-bind-method-into-payload-hmac.md). The wire format only gains new forms; a client or a server that
 does not stream keeps working unchanged against one that does.
 

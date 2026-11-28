@@ -28,3 +28,13 @@ var first = batch.Add<AddResponse>("Calculator.Add", new AddRequest { A = 2, B =
 var second = batch.Add<AddResponse>("Calculator.Add", new AddRequest { A = 4, B = 5 });
 await batch.SendAsync();
 Console.WriteLine($"Batch: {(await first)!.Sum}, {(await second)!.Sum}");
+
+// A streamed call: each item reaches the callback as the server writes it, then the result is returned.
+var countdown = await rpc.InvokeStreamingAsync<CountdownItem, CountdownResponse>(
+    "Calculator.Countdown", new CountdownRequest { From = 3 },
+    (item, _) =>
+    {
+        Console.WriteLine($"Countdown: {item.Value}");
+        return ValueTask.CompletedTask;
+    });
+Console.WriteLine($"Countdown sent {countdown!.Count} items");

@@ -25,6 +25,9 @@ the application's own `ExceptionMapper`, set before `UsePayload`, answers it fir
 A compressed body is bounded by the compressor's own limit and, with a compressor that accepts a limit as
 `GzipPayloadCompressor` does, by `PayloadOptions.MaxDecompressedBytesPerMessage` for the whole message, the call alone or
 a batch, because an encoded body is decompressed before any key is asked for.
+The items of a streaming method are sealed in the format of the request, and the result of a call from a caller that
+reads a stream is bound to the stream, so an item that is dropped, repeated, reordered or moved in from another call
+fails to open on the client.
 `MemoryPayloadReplayStore` remembers sequence numbers in the process; a deployment with several instances needs a
 shared `IPayloadReplayStore`.
 

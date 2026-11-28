@@ -17,6 +17,8 @@ var added = payload.UnwrapResult<AddResponse>("Calculator.Add", PayloadFormat.En
 `Polhem.JsonRpc.Payload.Client` does this for every call: its `PayloadConnector` is called like `JsonRpcConnector`.
 The format, the codec, the key and the sequence number are chosen per call. An encrypted payload is bound to the method
 and the direction under its HMAC, so it cannot be sent to another method or sent back as a request.
+The items of a streamed call are sealed and opened with `PayloadProcessor.CreateStreamSealer` and
+`CreateStreamOpener`; an encrypted item is also bound to the request and to its place in the stream.
 `UnwrapResult<T>` decodes into the type the caller expects and only checks the envelope's `type` against it;
 `UnwrapResult` without a type argument resolves the type from
 that name and accepts only the types registered with `PayloadOptions.TypeResolver`. Under Native AOT, give `PayloadOptions.SerializerOptions` and the JSON codec options

@@ -32,6 +32,17 @@ Console.WriteLine($"1 + 2 = {added!.Sum}");
 var sum = await rpc.InvokeAsync<AddResponse>("Calculator.Add", new AddRequest { A = 2, B = 3 });
 Console.WriteLine($"2 + 3 = {sum!.Sum}");
 
+// A streamed call: each item is sealed and bound to this request and to its place in the stream, so an item that is
+// dropped, repeated, reordered or taken from another call fails to open.
+var countdown = await rpc.InvokeStreamingAsync<CountdownItem, CountdownResponse>(
+    "Calculator.Countdown", new CountdownRequest { From = 3 },
+    (item, _) =>
+    {
+        Console.WriteLine($"Countdown: {item.Value}");
+        return ValueTask.CompletedTask;
+    });
+Console.WriteLine($"Countdown sent {countdown!.Count} items");
+
 // A connector that numbers its calls from 1 again, under the same client id, sends a number the server has seen.
 var restarted = new PayloadConnector(connector, payload, new PayloadConnectorOptions { KeyProvider = () => key });
 try
