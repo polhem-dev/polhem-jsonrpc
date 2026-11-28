@@ -8,11 +8,18 @@ Polhem.JsonRpc.Server.IJsonRpcObjectFactory.CreateObject(string! progId, Polhem.
 Polhem.JsonRpc.Server.IJsonRpcObjectFactory.ReleaseObjectAsync(object! instance, Polhem.JsonRpc.Server.JsonRpcRequestContext! context) -> System.Threading.Tasks.ValueTask
 Polhem.JsonRpc.Server.IJsonRpcParameterBinder
 Polhem.JsonRpc.Server.IJsonRpcParameterBinder.Bind(Polhem.JsonRpc.Server.JsonRpcRequestContext! context) -> object?
+Polhem.JsonRpc.Server.IJsonRpcStream<T>
+Polhem.JsonRpc.Server.IJsonRpcStream<T>.CancellationToken.get -> System.Threading.CancellationToken
+Polhem.JsonRpc.Server.IJsonRpcStream<T>.WriteAsync(T item) -> System.Threading.Tasks.ValueTask
+Polhem.JsonRpc.Server.IJsonRpcStreamSink
+Polhem.JsonRpc.Server.IJsonRpcStreamSink.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
+Polhem.JsonRpc.Server.IJsonRpcStreamSink.WriteAsync(Polhem.JsonRpc.JsonRpcRequest! notification, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Polhem.JsonRpc.Server.InProcessTransport
 Polhem.JsonRpc.Server.InProcessTransport.InProcessTransport(Polhem.JsonRpc.Server.JsonRpcDispatcher! dispatcher, System.IServiceProvider? services = null) -> void
 Polhem.JsonRpc.Server.InProcessTransport.Items.get -> System.Collections.Generic.IDictionary<string!, object?>!
 Polhem.JsonRpc.Server.InProcessTransport.SendAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse?>!
 Polhem.JsonRpc.Server.InProcessTransport.SendBatchAsync(System.Collections.Generic.IReadOnlyList<Polhem.JsonRpc.JsonRpcRequest!>! requests, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Polhem.JsonRpc.JsonRpcResponse!>!>!
+Polhem.JsonRpc.Server.InProcessTransport.SendStreamingAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Func<Polhem.JsonRpc.JsonRpcRequest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onNotification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse!>!
 Polhem.JsonRpc.Server.JsonRpcDispatchResult
 Polhem.JsonRpc.Server.JsonRpcDispatchResult.HasContent.get -> bool
 Polhem.JsonRpc.Server.JsonRpcDispatchResult.IsBatch.get -> bool
@@ -23,12 +30,14 @@ Polhem.JsonRpc.Server.JsonRpcDispatcher
 Polhem.JsonRpc.Server.JsonRpcDispatcher.DispatchAsync(Polhem.JsonRpc.JsonRpcRequest! request, Polhem.JsonRpc.Server.JsonRpcTransportInfo! transport, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse?>!
 Polhem.JsonRpc.Server.JsonRpcDispatcher.DispatchBatchAsync(System.Collections.Generic.IReadOnlyList<Polhem.JsonRpc.JsonRpcRequest!>! requests, Polhem.JsonRpc.Server.JsonRpcTransportInfo! transport, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Polhem.JsonRpc.JsonRpcResponse!>!>!
 Polhem.JsonRpc.Server.JsonRpcDispatcher.DispatchMessageAsync(System.ReadOnlyMemory<byte> utf8Json, Polhem.JsonRpc.Server.JsonRpcTransportInfo! transport, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.Server.JsonRpcDispatchResult!>!
+Polhem.JsonRpc.Server.JsonRpcDispatcher.DispatchStreamingAsync(Polhem.JsonRpc.JsonRpcRequest! request, Polhem.JsonRpc.Server.JsonRpcTransportInfo! transport, Polhem.JsonRpc.Server.IJsonRpcStreamSink! sink, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse?>!
 Polhem.JsonRpc.Server.JsonRpcDispatcher.JsonRpcDispatcher(Polhem.JsonRpc.Server.JsonRpcServerOptions! options) -> void
 Polhem.JsonRpc.Server.JsonRpcDispatcher.JsonRpcDispatcher(Polhem.JsonRpc.Server.JsonRpcServerOptions! options, Polhem.JsonRpc.Server.IJsonRpcObjectFactory! objectFactory) -> void
 Polhem.JsonRpc.Server.JsonRpcFilterDelegate
 Polhem.JsonRpc.Server.JsonRpcMethod
 Polhem.JsonRpc.Server.JsonRpcMethod.Action.get -> string!
 Polhem.JsonRpc.Server.JsonRpcMethod.Instance.get -> object!
+Polhem.JsonRpc.Server.JsonRpcMethod.ItemType.get -> System.Type?
 Polhem.JsonRpc.Server.JsonRpcMethod.MethodInfo.get -> System.Reflection.MethodInfo!
 Polhem.JsonRpc.Server.JsonRpcMethod.ParameterType.get -> System.Type!
 Polhem.JsonRpc.Server.JsonRpcMethod.ProgId.get -> string!
@@ -36,6 +45,7 @@ Polhem.JsonRpc.Server.JsonRpcNamingConventionPolicy
 Polhem.JsonRpc.Server.JsonRpcNamingConventionPolicy.IsCallable(System.Reflection.MethodInfo! method) -> bool
 Polhem.JsonRpc.Server.JsonRpcNamingConventionPolicy.JsonRpcNamingConventionPolicy() -> void
 Polhem.JsonRpc.Server.JsonRpcRequestContext
+Polhem.JsonRpc.Server.JsonRpcRequestContext.AcceptsStream.get -> bool
 Polhem.JsonRpc.Server.JsonRpcRequestContext.CancellationToken.get -> System.Threading.CancellationToken
 Polhem.JsonRpc.Server.JsonRpcRequestContext.GetResult() -> System.Text.Json.JsonElement?
 Polhem.JsonRpc.Server.JsonRpcRequestContext.Items.get -> System.Collections.Generic.IDictionary<string!, object?>!
@@ -50,6 +60,8 @@ Polhem.JsonRpc.Server.JsonRpcRequestContext.ReturnType.set -> void
 Polhem.JsonRpc.Server.JsonRpcRequestContext.ReturnValue.get -> object?
 Polhem.JsonRpc.Server.JsonRpcRequestContext.ReturnValue.set -> void
 Polhem.JsonRpc.Server.JsonRpcRequestContext.Services.get -> System.IServiceProvider?
+Polhem.JsonRpc.Server.JsonRpcRequestContext.StreamItemSerializer.get -> System.Func<object?, System.Text.Json.JsonElement>?
+Polhem.JsonRpc.Server.JsonRpcRequestContext.StreamItemSerializer.set -> void
 Polhem.JsonRpc.Server.JsonRpcRequestContext.Transport.get -> Polhem.JsonRpc.Server.JsonRpcTransportInfo!
 Polhem.JsonRpc.Server.JsonRpcServerOptions
 Polhem.JsonRpc.Server.JsonRpcServerOptions.AllowCodeCompiledAgainst10.get -> bool

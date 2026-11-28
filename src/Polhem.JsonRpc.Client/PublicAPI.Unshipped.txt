@@ -1,9 +1,1 @@
 #nullable enable
-Polhem.JsonRpc.Client.HttpTransport.MaxStreamEventSize.get -> int
-Polhem.JsonRpc.Client.HttpTransport.MaxStreamEventSize.set -> void
-Polhem.JsonRpc.Client.HttpTransport.MaxStreamSize.get -> long?
-Polhem.JsonRpc.Client.HttpTransport.MaxStreamSize.set -> void
-Polhem.JsonRpc.Client.HttpTransport.SendStreamingAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Func<Polhem.JsonRpc.JsonRpcRequest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onNotification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse!>!
-Polhem.JsonRpc.Client.HttpTransport.StreamIdleTimeout.get -> System.TimeSpan?
-Polhem.JsonRpc.Client.HttpTransport.StreamIdleTimeout.set -> void
-Polhem.JsonRpc.Client.JsonRpcConnector.InvokeStreamingAsync<TItem, TResult>(string! method, object? parameters, System.Func<TItem, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onItem, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResult?>!

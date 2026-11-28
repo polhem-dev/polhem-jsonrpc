@@ -1,3 +1,1 @@
 #nullable enable
-Polhem.JsonRpc.Payload.Client.PayloadConnector.InvokeStreamingAsync<TItem, TResult>(string! method, object? parameters, Polhem.JsonRpc.Payload.PayloadFormat format, System.Func<TItem, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onItem, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task<TResult?>!
-Polhem.JsonRpc.Payload.Client.PayloadConnector.InvokeStreamingAsync<TItem, TResult>(string! method, object? parameters, System.Func<TItem, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onItem, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResult?>!

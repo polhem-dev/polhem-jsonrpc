@@ -1,13 +1,1 @@
 #nullable enable
-Polhem.JsonRpc.Server.IJsonRpcStream<T>
-Polhem.JsonRpc.Server.IJsonRpcStream<T>.CancellationToken.get -> System.Threading.CancellationToken
-Polhem.JsonRpc.Server.IJsonRpcStream<T>.WriteAsync(T item) -> System.Threading.Tasks.ValueTask
-Polhem.JsonRpc.Server.IJsonRpcStreamSink
-Polhem.JsonRpc.Server.IJsonRpcStreamSink.StartAsync(System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Polhem.JsonRpc.Server.IJsonRpcStreamSink.WriteAsync(Polhem.JsonRpc.JsonRpcRequest! notification, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
-Polhem.JsonRpc.Server.InProcessTransport.SendStreamingAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Func<Polhem.JsonRpc.JsonRpcRequest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onNotification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse!>!
-Polhem.JsonRpc.Server.JsonRpcDispatcher.DispatchStreamingAsync(Polhem.JsonRpc.JsonRpcRequest! request, Polhem.JsonRpc.Server.JsonRpcTransportInfo! transport, Polhem.JsonRpc.Server.IJsonRpcStreamSink! sink, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse?>!
-Polhem.JsonRpc.Server.JsonRpcMethod.ItemType.get -> System.Type?
-Polhem.JsonRpc.Server.JsonRpcRequestContext.AcceptsStream.get -> bool
-Polhem.JsonRpc.Server.JsonRpcRequestContext.StreamItemSerializer.get -> System.Func<object?, System.Text.Json.JsonElement>?
-Polhem.JsonRpc.Server.JsonRpcRequestContext.StreamItemSerializer.set -> void

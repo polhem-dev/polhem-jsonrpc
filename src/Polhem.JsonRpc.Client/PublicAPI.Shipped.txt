@@ -1,8 +1,15 @@
 #nullable enable
 Polhem.JsonRpc.Client.HttpTransport
 Polhem.JsonRpc.Client.HttpTransport.HttpTransport(System.Net.Http.HttpClient! httpClient, System.Uri? endpoint = null) -> void
+Polhem.JsonRpc.Client.HttpTransport.MaxStreamEventSize.get -> int
+Polhem.JsonRpc.Client.HttpTransport.MaxStreamEventSize.set -> void
+Polhem.JsonRpc.Client.HttpTransport.MaxStreamSize.get -> long?
+Polhem.JsonRpc.Client.HttpTransport.MaxStreamSize.set -> void
 Polhem.JsonRpc.Client.HttpTransport.SendAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse?>!
 Polhem.JsonRpc.Client.HttpTransport.SendBatchAsync(System.Collections.Generic.IReadOnlyList<Polhem.JsonRpc.JsonRpcRequest!>! requests, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<System.Collections.Generic.IReadOnlyList<Polhem.JsonRpc.JsonRpcResponse!>!>!
+Polhem.JsonRpc.Client.HttpTransport.SendStreamingAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Func<Polhem.JsonRpc.JsonRpcRequest!, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onNotification, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<Polhem.JsonRpc.JsonRpcResponse!>!
+Polhem.JsonRpc.Client.HttpTransport.StreamIdleTimeout.get -> System.TimeSpan?
+Polhem.JsonRpc.Client.HttpTransport.StreamIdleTimeout.set -> void
 Polhem.JsonRpc.Client.IJsonRpcClientInterceptor
 Polhem.JsonRpc.Client.IJsonRpcClientInterceptor.OnRequestAsync(Polhem.JsonRpc.JsonRpcRequest! request, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
 Polhem.JsonRpc.Client.IJsonRpcClientInterceptor.OnResponseAsync(Polhem.JsonRpc.JsonRpcRequest! request, Polhem.JsonRpc.JsonRpcResponse! response, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.ValueTask
@@ -25,5 +32,6 @@ Polhem.JsonRpc.Client.JsonRpcConnector
 Polhem.JsonRpc.Client.JsonRpcConnector.CreateBatch() -> Polhem.JsonRpc.Client.JsonRpcBatch!
 Polhem.JsonRpc.Client.JsonRpcConnector.InvokeAsync(string! method, object? parameters, System.Threading.CancellationToken cancellationToken) -> System.Threading.Tasks.Task!
 Polhem.JsonRpc.Client.JsonRpcConnector.InvokeAsync<TResult>(string! method, object? parameters = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResult?>!
+Polhem.JsonRpc.Client.JsonRpcConnector.InvokeStreamingAsync<TItem, TResult>(string! method, object? parameters, System.Func<TItem, System.Threading.CancellationToken, System.Threading.Tasks.ValueTask>! onItem, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task<TResult?>!
 Polhem.JsonRpc.Client.JsonRpcConnector.JsonRpcConnector(Polhem.JsonRpc.IJsonRpcTransport! transport, Polhem.JsonRpc.Client.JsonRpcClientOptions? options = null) -> void
 Polhem.JsonRpc.Client.JsonRpcConnector.NotifyAsync(string! method, object? parameters = null, System.Threading.CancellationToken cancellationToken = default(System.Threading.CancellationToken)) -> System.Threading.Tasks.Task!

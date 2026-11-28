@@ -12,7 +12,9 @@ Polhem.JsonRpc.Payload.GzipPayloadCompressor.Decompress(byte[]! bytes) -> byte[]
 Polhem.JsonRpc.Payload.GzipPayloadCompressor.Decompress(byte[]! bytes, long maxDecompressedBytes) -> byte[]!
 Polhem.JsonRpc.Payload.GzipPayloadCompressor.GzipPayloadCompressor() -> void
 Polhem.JsonRpc.Payload.GzipPayloadCompressor.GzipPayloadCompressor(long maxDecompressedBytes) -> void
+Polhem.JsonRpc.Payload.GzipPayloadCompressor.GzipPayloadCompressor(long maxDecompressedBytes, int minBytesToCompress) -> void
 Polhem.JsonRpc.Payload.GzipPayloadCompressor.MaxDecompressedBytes.get -> long
+Polhem.JsonRpc.Payload.GzipPayloadCompressor.MinBytesToCompress.get -> int
 Polhem.JsonRpc.Payload.GzipPayloadCompressor.Name.get -> string!
 Polhem.JsonRpc.Payload.IPayloadCodec
 Polhem.JsonRpc.Payload.IPayloadCodec.Deserialize(byte[]! bytes, System.Type! type) -> object?
@@ -108,6 +110,8 @@ Polhem.JsonRpc.Payload.PayloadOptions.TimeProvider.set -> void
 Polhem.JsonRpc.Payload.PayloadOptions.TypeResolver.get -> Polhem.JsonRpc.Payload.IPayloadTypeResolver!
 Polhem.JsonRpc.Payload.PayloadOptions.TypeResolver.set -> void
 Polhem.JsonRpc.Payload.PayloadProcessor
+Polhem.JsonRpc.Payload.PayloadProcessor.CreateStreamOpener(string! method, Polhem.JsonRpc.Payload.PayloadEnvelope! request, byte[]? key) -> Polhem.JsonRpc.Payload.PayloadStreamOpener!
+Polhem.JsonRpc.Payload.PayloadProcessor.CreateStreamSealer(string! method, Polhem.JsonRpc.Payload.PayloadEnvelope! request, byte[]? key) -> Polhem.JsonRpc.Payload.PayloadStreamSealer!
 Polhem.JsonRpc.Payload.PayloadProcessor.OpenRequest(Polhem.JsonRpc.Payload.PayloadEnvelope! envelope, System.Type! type, byte[]? key, Polhem.JsonRpc.Payload.PayloadDecompressionBudget! budget, out Polhem.JsonRpc.Payload.PayloadFrame? frame) -> object?
 Polhem.JsonRpc.Payload.PayloadProcessor.OpenRequest(Polhem.JsonRpc.Payload.PayloadEnvelope! envelope, System.Type! type, byte[]? key, Polhem.JsonRpc.Payload.PayloadDecompressionBudget! budget, string! method, out Polhem.JsonRpc.Payload.PayloadFrame? frame) -> object?
 Polhem.JsonRpc.Payload.PayloadProcessor.OpenRequest(Polhem.JsonRpc.Payload.PayloadEnvelope! envelope, System.Type! type, byte[]? key, out Polhem.JsonRpc.Payload.PayloadFrame? frame) -> object?
@@ -124,6 +128,15 @@ Polhem.JsonRpc.Payload.PayloadProcessor.UnwrapResult(string! method, Polhem.Json
 Polhem.JsonRpc.Payload.PayloadProcessor.UnwrapResult<T>(string! method, Polhem.JsonRpc.Payload.PayloadFormat requestFormat, System.Text.Json.JsonElement? payload, byte[]? key = null) -> T?
 Polhem.JsonRpc.Payload.PayloadProcessor.Wrap(object? value, Polhem.JsonRpc.Payload.PayloadFormat format, string? codec = null, byte[]? key = null, long sequence = 0) -> System.Text.Json.JsonElement
 Polhem.JsonRpc.Payload.PayloadProcessor.WrapRequest(string! method, object? value, Polhem.JsonRpc.Payload.PayloadFormat format, string? codec = null, byte[]? key = null, long sequence = 0) -> System.Text.Json.JsonElement
+Polhem.JsonRpc.Payload.PayloadStreamOpener
+Polhem.JsonRpc.Payload.PayloadStreamOpener.Count.get -> long
+Polhem.JsonRpc.Payload.PayloadStreamOpener.OpenItem<T>(System.Text.Json.JsonElement? payload) -> T?
+Polhem.JsonRpc.Payload.PayloadStreamOpener.OpenResult(System.Text.Json.JsonElement? payload) -> object?
+Polhem.JsonRpc.Payload.PayloadStreamOpener.OpenResult<T>(System.Text.Json.JsonElement? payload) -> T?
+Polhem.JsonRpc.Payload.PayloadStreamSealer
+Polhem.JsonRpc.Payload.PayloadStreamSealer.Count.get -> long
+Polhem.JsonRpc.Payload.PayloadStreamSealer.SealItem(object? value) -> System.Text.Json.JsonElement
+Polhem.JsonRpc.Payload.PayloadStreamSealer.SealResult(object? value) -> Polhem.JsonRpc.Payload.PayloadEnvelope!
 Polhem.JsonRpc.Payload.PayloadTypeRegistry
 Polhem.JsonRpc.Payload.PayloadTypeRegistry.GetTypeName(System.Type! type) -> string!
 Polhem.JsonRpc.Payload.PayloadTypeRegistry.IsNameOf(string! typeName, System.Type! type) -> bool
@@ -138,6 +151,7 @@ Polhem.JsonRpc.Payload.ReplayRejectedException.ReplayRejectedException(string! m
 Polhem.JsonRpc.Payload.ReplayRejectedException.ReplayRejectedException(string! message, System.Exception! innerException) -> void
 const Polhem.JsonRpc.Payload.AesCbcHmacPayloadEncryptor.KeySize = 64 -> int
 const Polhem.JsonRpc.Payload.GzipPayloadCompressor.DefaultMaxDecompressedBytes = 52428800 -> long
+const Polhem.JsonRpc.Payload.GzipPayloadCompressor.DefaultMinBytesToCompress = 256 -> int
 const Polhem.JsonRpc.Payload.JsonPayloadCodec.CodecName = "json" -> string!
 const Polhem.JsonRpc.Payload.PayloadFrame.CurrentVersion = 1 -> byte
 const Polhem.JsonRpc.Payload.PayloadFrame.Version1Size = 17 -> int
