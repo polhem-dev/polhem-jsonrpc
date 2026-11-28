@@ -96,8 +96,11 @@ public Task<RunResponse> Run(RunRequest request, IJsonRpcStream<RunItem> stream)
 ```
 
 - `JsonRpcNamingConventionPolicy` accepts a method `Action` with two parameters when the first is `{Action}Request`,
-  the second is `IJsonRpcStream<{Action}Item>`, and it returns `{Action}Response`, `Task<>` or `ValueTask<>` of it. A
-  method policy written before this decision does not know the shape, so for that policy the method stays uncallable.
+  the second is `IJsonRpcStream<{Action}Item>`, and it returns `{Action}Response`, `Task<>` or `ValueTask<>` of it.
+  Whether another method policy admits the shape depends on what it checks. One that requires a single parameter does
+  not. One that decides by something else, such as the Polhem framework's policy, which looks only at an attribute,
+  admits a streaming method that carries the attribute. Either way no existing method becomes callable, since none
+  takes an `IJsonRpcStream<T>`.
 - A call still takes one request and gives one response. The writer is not on the wire: `params` is still one object
   bound to the request class, so the fixed shape that ADR-001, decision 2 (amended 2026-10-05) keeps for evolving a
   contract still holds. The items are a third named type, so they follow the same versioning as requests and
@@ -139,6 +142,23 @@ public interface IJsonRpcStreamingTransport : IJsonRpcTransport
   and awaited before the next one is read. The task completes with the final response, so its type says there is
   exactly one, and that it comes last. A notification is a `JsonRpcRequest` whose `IsNotification` is true.
 - `JsonRpcConnector` throws `NotSupportedException` for a streamed call over a transport that does not implement it.
+- A transport reaches the dispatcher through `JsonRpcDispatcher.DispatchStreamingAsync`, which takes an
+  `IJsonRpcStreamSink` in place of the callback:
+
+  ```csharp
+  public interface IJsonRpcStreamSink
+  {
+      ValueTask StartAsync(CancellationToken cancellationToken);
+      ValueTask WriteAsync(JsonRpcRequest notification, CancellationToken cancellationToken);
+  }
+  ```
+
+  `StartAsync` is called once, right before a streaming method runs. When a filter refuses the call, no method
+  matches, or the method does not stream, it is not called, and the call is answered as `DispatchAsync` answers it.
+  This lets the HTTP handler choose between a JSON body and an event stream once it knows which one it writes.
+  `WriteAsync` is called for each `rpc.item` notification, one at a time. If the sink throws, the method is cancelled
+  and the exception propagates from `DispatchStreamingAsync` instead of becoming an error response, because nobody is
+  left to read one.
 - Rejected: a default interface method on `IJsonRpcTransport`. The Polhem framework wraps transports in its own
   `IJsonRpcTransport` implementations; a default that fell back to `SendAsync` would drop every item without a word,
   and one that threw would put a member on every transport that most of them never implement.
@@ -222,8 +242,8 @@ the limit. `InProcessTransport` has no wire and applies none of the byte limits 
 
 ## Consequences
 
-- The HTTP handler writes either a JSON body or an event stream, and the dispatcher learns from the transport whether
-  the caller accepts a stream. The README's "Design choices and when not to use it" changes: still no duplex
+- The HTTP handler writes either a JSON body or an event stream, and the dispatcher learns whether the caller accepts a
+  stream from the entry point the transport calls (decision 5). The README's "Design choices and when not to use it" changes: still no duplex
   connection, but a call can stream its response.
 - Deployments behind a proxy have to let the event stream through unbuffered. The response headers ask nginx for that;
   other proxies and response compression are configured by the host, and the README says how.
