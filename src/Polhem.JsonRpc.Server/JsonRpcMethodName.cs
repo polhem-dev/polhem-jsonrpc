@@ -6,10 +6,15 @@ namespace Polhem.JsonRpc.Server;
 /// <remarks>
 /// A ProgId holds letters, digits, underscores and hyphens; an action holds letters, digits and underscores; each part
 /// is at most 64 characters. Anything else is not a method name, which is answered as an unknown method.
+/// <para>
+/// The ProgId <c>rpc</c> is not a method name either: JSON-RPC 2.0 reserves names that start with <c>rpc.</c> for
+/// rpc-internal methods and extensions, such as the <c>rpc.item</c> notifications of a stream.
+/// </para>
 /// </remarks>
 internal static class JsonRpcMethodName
 {
     private const int MaxPartLength = 64;
+    private const string ReservedProgId = "rpc";
 
     public static bool TryParse(string method, out string progId, out string action)
     {
@@ -21,6 +26,7 @@ internal static class JsonRpcMethodName
         var first = method[..dot];
         var second = method[(dot + 1)..];
         if (!IsValidPart(first, allowHyphen: true) || !IsValidPart(second, allowHyphen: false)) { return false; }
+        if (string.Equals(first, ReservedProgId, StringComparison.Ordinal)) { return false; }
 
         progId = first;
         action = second;

@@ -3,8 +3,8 @@ using Polhem.JsonRpc.Server;
 namespace Polhem.JsonRpc.UnitTests;
 
 /// <summary>
-/// Creates <see cref="SpecTarget"/> for <c>Spec</c> and <see cref="DisposableTarget"/> for <c>Disposable</c>, and
-/// disposes what it created.
+/// Creates <see cref="SpecTarget"/> for <c>Spec</c>, <see cref="DisposableTarget"/> for <c>Disposable</c> and
+/// <see cref="StreamTarget"/> for <c>Stream</c>, and disposes what it created.
 /// </summary>
 internal sealed class TestObjectFactory : IJsonRpcObjectFactory
 {
@@ -17,6 +17,9 @@ internal sealed class TestObjectFactory : IJsonRpcObjectFactory
         "Disposable" => new DisposableTarget(),
         "Record" => new RecordTarget(),
         "DerivedRecord" => new DerivedRecordTarget(),
+        "Stream" => new StreamTarget(),
+        // JSON-RPC 2.0 reserves the ProgId, so the dispatcher must refuse it before the factory is asked.
+        "rpc" => new SpecTarget(),
         LongProgId => new SpecTarget(),
         LongProgId + "X" => new SpecTarget(),
         _ => null,

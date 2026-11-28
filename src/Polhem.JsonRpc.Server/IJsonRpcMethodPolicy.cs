@@ -13,6 +13,10 @@ namespace Polhem.JsonRpc.Server;
 /// called, and keeps the answers for its whole life: a rule that should change while the server runs belongs in a
 /// filter. A method the policy throws for is not callable. <c>DispatcherTests</c> pins both.
 /// </para>
+/// <para>
+/// The methods it is asked about include streaming methods, whose second parameter is an <see cref="IJsonRpcStream{T}"/>.
+/// A policy that admits methods without looking at their parameters admits those too.
+/// </para>
 /// </remarks>
 public interface IJsonRpcMethodPolicy
 {
