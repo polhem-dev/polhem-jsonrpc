@@ -305,15 +305,28 @@ public sealed partial class PayloadProcessor
         return OpenAs(envelope, type, key, budget, PayloadBinding.Request(method), out frame);
     }
 
-    private T? UnwrapCore<T>(PayloadEnvelope envelope, byte[]? key, PayloadBinding? binding)
+    // A part of a stream: an item carries no frame and always names its type; the result carries a frame as an ordinary
+    // result does (ADR-005, decision 7).
+    internal T? OpenStreamPart<T>(PayloadEnvelope envelope, byte[]? key, PayloadBinding binding, PayloadDecompressionBudget budget)
     {
-        var value = OpenAs(envelope, typeof(T), key, budget: null, binding, out _, isResult: true);
+        var isResult = binding.Direction == PayloadDirection.StreamResult;
+        return Deserialize<T>(OpenAs(envelope, typeof(T), key, budget, binding, out _, isResult, framed: isResult));
+    }
+
+    internal object? OpenStreamResult(PayloadEnvelope envelope, byte[]? key, PayloadBinding binding, PayloadDecompressionBudget budget)
+        => OpenResultCore(envelope, key, binding, out _, budget);
+
+    private T? UnwrapCore<T>(PayloadEnvelope envelope, byte[]? key, PayloadBinding? binding)
+        => Deserialize<T>(OpenAs(envelope, typeof(T), key, budget: null, binding, out _, isResult: true));
+
+    private T? Deserialize<T>(object? value)
+    {
         if (value is JsonElement element)
             value = element.Deserialize(_options.SerializerOptions.GetTypeInfo(typeof(T)));
         return value is null ? default : (T)value;
     }
 
-    private object? OpenResultCore(PayloadEnvelope envelope, byte[]? key, PayloadBinding? binding, out PayloadFrame? frame)
+    private object? OpenResultCore(PayloadEnvelope envelope, byte[]? key, PayloadBinding? binding, out PayloadFrame? frame, PayloadDecompressionBudget? budget = null)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         frame = null;
@@ -321,13 +334,13 @@ public sealed partial class PayloadProcessor
             return envelope.Value;
 
         if (string.IsNullOrEmpty(envelope.TypeName))
-            return Decode(envelope, key, type: null, budget: null, binding, out frame);
+            return Decode(envelope, key, type: null, budget, binding, out frame);
         if (!_options.TypeResolver.TryResolveType(envelope.TypeName, out var type))
             throw new InvalidOperationException("The payload type is not in the allowed types.");
-        return Decode(envelope, key, type, budget: null, binding, out frame);
+        return Decode(envelope, key, type, budget, binding, out frame);
     }
 
-    private object? OpenAs(PayloadEnvelope envelope, Type type, byte[]? key, PayloadDecompressionBudget? budget, PayloadBinding? binding, out PayloadFrame? frame, bool isResult = false)
+    private object? OpenAs(PayloadEnvelope envelope, Type type, byte[]? key, PayloadDecompressionBudget? budget, PayloadBinding? binding, out PayloadFrame? frame, bool isResult = false, bool framed = true)
     {
         ArgumentNullException.ThrowIfNull(envelope);
         ArgumentNullException.ThrowIfNull(type);
@@ -337,16 +350,16 @@ public sealed partial class PayloadProcessor
 
         // Only a result may carry no value; the parameters of a call always name their type.
         if (string.IsNullOrEmpty(envelope.TypeName) && isResult)
-            return Decode(envelope, key, type: null, budget, binding, out frame);
+            return Decode(envelope, key, type: null, budget, binding, out frame, framed);
         if (string.IsNullOrEmpty(envelope.TypeName))
             throw new InvalidOperationException("The payload names no type to decode into.");
         if (!_options.TypeResolver.IsNameOf(envelope.TypeName, type))
             throw new InvalidOperationException("The payload type does not match the type the reader expects.");
-        return Decode(envelope, key, type, budget, binding, out frame);
+        return Decode(envelope, key, type, budget, binding, out frame, framed);
     }
 
     // A null type reads a result that carries no value: its body must be empty once decompressed.
-    private object? Decode(PayloadEnvelope envelope, byte[]? key, Type? type, PayloadDecompressionBudget? budget, PayloadBinding? binding, out PayloadFrame? frame)
+    private object? Decode(PayloadEnvelope envelope, byte[]? key, Type? type, PayloadDecompressionBudget? budget, PayloadBinding? binding, out PayloadFrame? frame, bool framed = true)
     {
         var bytes = envelope.Body ?? throw new InvalidPayloadException("An encoded payload envelope has no body.");
 
@@ -359,7 +372,7 @@ public sealed partial class PayloadProcessor
 
         // Whether a frame is expected is a deployment decision, never read from the payload: a payload able to declare
         // that it carries no frame would be a downgrade attack.
-        frame = _options.RequireFrame ? PayloadFrame.Extract(bytes, out bytes) : null;
+        frame = _options.RequireFrame && framed ? PayloadFrame.Extract(bytes, out bytes) : null;
 
         // The codec is read off the envelope, never passed in: the writer named it, and the reader honours what arrived.
         // A result with no type has no body to decode, so its codec is not resolved.
@@ -399,7 +412,7 @@ public sealed partial class PayloadProcessor
 
     // A server answers in the format of the request, a null result included (ADR-003, decision 6). Without this check a
     // client that sent an encrypted call would take a plain or encoded result that anybody on the way could have written.
-    private static void EnsureAnswersRequest(PayloadEnvelope envelope, PayloadFormat requestFormat)
+    internal static void EnsureAnswersRequest(PayloadEnvelope envelope, PayloadFormat requestFormat)
     {
         if (envelope.Format != requestFormat)
             throw new InvalidPayloadException("The result is not in the format of the request.");

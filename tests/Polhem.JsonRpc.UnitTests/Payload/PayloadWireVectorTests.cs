@@ -171,6 +171,71 @@ public class PayloadWireVectorTests
         Assert.Throws<CryptographicException>(() => encryptor.Decrypt(ciphertext, s_key));
     }
 
+    // Fixed vectors for other implementations of ADR-005, decision 7 (polhem-connector-js): the key is the bytes 0 to 63,
+    // the plaintext UTF-8 "Polhem ADR-005 stream vector", and the binding the direction byte, the request digest
+    // SHA-256("Polhem ADR-005 request"), the counter as an unsigned 64-bit big-endian integer, and the method
+    // "Employee.Chat" in UTF-8. The first is item 1 of a stream; the second the result after 2 items.
+    [Theory(DisplayName = "Wire vector: an encrypted stream part bound to a direction, a request digest, a counter and a method decrypts with that binding only")]
+    [InlineData(3, 1, "EAAAAK8I56sEt8uDt/IOUJc3HuMgAAAA1VRMTT3MnAISmpdLGAAWAlP009qYrCCn6PcZ0wGg3/sD/V1i0OQw/V+xKQgNKAbuA9xpD6iBjvAWREXH4fYNNQ==")]
+    [InlineData(4, 2, "EAAAANr1uaBCPEwnEJtoendjFhEgAAAAyGl7daPS/BIAfQC52Auup7q+xUtoaC4b09SM9nT6ZZQ/lsOzP2avpaVuAOJasWH6kF1/OmJi2BvwXtE3iFghgw==")]
+    public void AesCbcHmacDecrypt_StreamVector_OpensWithItsBindingOnly(byte direction, ulong counter, string base64)
+    {
+        var encryptor = new AesCbcHmacPayloadEncryptor();
+        var ciphertext = Convert.FromBase64String(base64);
+        var digest = SHA256.HashData(Encoding.UTF8.GetBytes("Polhem ADR-005 request"));
+        Assert.Equal("3B92B52586BECE3EC7FF7A101A7833E30D963C340C7F68B20A1CB6B911B10EAF", Convert.ToHexString(digest));
+
+        Assert.Equal("Polhem ADR-005 stream vector", Encoding.UTF8.GetString(encryptor.Decrypt(ciphertext, s_key, StreamBinding(direction, digest, counter, "Employee.Chat"))));
+        Assert.Throws<CryptographicException>(() => encryptor.Decrypt(ciphertext, s_key, StreamBinding(direction, digest, counter + 1, "Employee.Chat")));
+        Assert.Throws<CryptographicException>(() => encryptor.Decrypt(ciphertext, s_key, StreamBinding((byte)(7 - direction), digest, counter, "Employee.Chat")));
+        Assert.Throws<CryptographicException>(() => encryptor.Decrypt(ciphertext, s_key, StreamBinding(direction, SHA256.HashData("other"u8), counter, "Employee.Chat")));
+        Assert.Throws<CryptographicException>(() => encryptor.Decrypt(ciphertext, s_key, [direction, .. Encoding.UTF8.GetBytes("Employee.Chat")]));
+    }
+
+    [Fact(DisplayName = "Wire vector: an encrypted stream item has no frame and its HMAC covers 0x03, the request digest, its sequence number and the method; the result is framed and covers 0x04 and the count")]
+    public void StreamSealer_Encrypted_WritesBoundPartsWithoutItemFrames()
+    {
+        var writer = CreateWriter(requireFrame: true, clock: new FixedClock(DateTimeOffset.FromUnixTimeMilliseconds(1_700_000_000_123)));
+        var value = new WriterPing { ClientName = "vector", TraceId = "t-1" };
+        var request = PayloadEnvelope.Read(writer.WrapRequest("Système.Ping", value, PayloadFormat.Encrypted, codec: "json", key: s_key, sequence: 7));
+        var digest = SHA256.HashData(request.Body!);
+        var sealer = writer.CreateStreamSealer("Système.Ping", request, s_key);
+
+        var item0 = PayloadEnvelope.Read(sealer.SealItem(value)).Body!;
+        var item1 = PayloadEnvelope.Read(sealer.SealItem(value)).Body!;
+        var result = sealer.SealResult(value).Body!;
+
+        AssertHmac(item0, StreamBinding(3, digest, 0, "Système.Ping"));
+        AssertHmac(item1, StreamBinding(3, digest, 1, "Système.Ping"));
+        AssertHmac(result, StreamBinding(4, digest, 2, "Système.Ping"));
+        // An item is the gzip body alone; the result starts with a frame, version 1, as an ordinary result does.
+        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Gunzip(Decrypt(item0))));
+        var framed = Decrypt(result);
+        Assert.Equal("010000018BCFE5687B0000000000000000", Convert.ToHexString(framed[..17]));
+        Assert.Equal(PolhemBody, Encoding.UTF8.GetString(Gunzip(framed[17..])));
+    }
+
+    private static byte[] StreamBinding(byte direction, byte[] digest, ulong counter, string method)
+    {
+        var counterBytes = new byte[8];
+        BinaryPrimitives.WriteUInt64BigEndian(counterBytes, counter);
+        return [direction, .. digest, .. counterBytes, .. Encoding.UTF8.GetBytes(method)];
+    }
+
+    private static void AssertHmac(byte[] data, byte[] binding)
+    {
+        var cipherLength = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(20));
+        Assert.Equal(HMACSHA256.HashData(s_key[32..], (byte[])[.. data[..(24 + cipherLength)], .. binding]), data[(24 + cipherLength)..]);
+    }
+
+    private static byte[] Decrypt(byte[] data)
+    {
+        var cipherLength = BinaryPrimitives.ReadInt32LittleEndian(data.AsSpan(20));
+        using var aes = Aes.Create();
+        aes.Key = s_key[..32];
+        return aes.DecryptCbc(data.AsSpan(24, cipherLength), data[4..20], PaddingMode.PKCS7);
+    }
+
     // The body inside Polhem's encoded vector above, decompressed.
     private const string PolhemBody = """{"clientName":"vector","traceId":"t-1","parameters":[]}""";
 

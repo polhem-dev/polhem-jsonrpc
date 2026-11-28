@@ -68,6 +68,7 @@ public sealed partial class JsonRpcDispatcher
         var state = context.Stream!;
         var writerType = typeof(JsonRpcStream<>).MakeGenericType(method.ItemType!);
         var writer = Activator.CreateInstance(writerType, state, _serializerOptions.GetTypeInfo(method.ItemType!))!;
+        state.ItemSerializer = context.StreamItemSerializer;
         try
         {
             await state.StartAsync().ConfigureAwait(false);

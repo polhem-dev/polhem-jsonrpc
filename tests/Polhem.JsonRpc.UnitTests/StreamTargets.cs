@@ -58,6 +58,12 @@ public sealed record BigItem(string Text);
 
 public sealed record BigResponse;
 
+public sealed record NullsRequest(string Tag);
+
+public sealed record NullsItem(int Index);
+
+public sealed record NullsResponse;
+
 public sealed record MisnamedRequest(string Text);
 
 public sealed record MisnamedResponse;
@@ -134,6 +140,14 @@ public sealed class StreamTarget
     {
         await stream.WriteAsync(new BigItem(new string('x', request.Length)));
         return new BigResponse();
+    }
+
+    // Writes a null item, which only a plain stream can carry.
+    public async Task<NullsResponse> Nulls(NullsRequest request, IJsonRpcStream<NullsItem?> stream)
+    {
+        Ran.Add(request.Tag);
+        await stream.WriteAsync(null);
+        return new NullsResponse();
     }
 
     // Keeps the writer, so that a test can write after the method has returned.

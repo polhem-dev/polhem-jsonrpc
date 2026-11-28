@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Hosting.Server.Features;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Polhem.JsonRpc.AspNetCore;
+using Polhem.JsonRpc.Server;
 
 namespace Polhem.JsonRpc.UnitTests;
 
@@ -25,7 +26,8 @@ internal sealed class StreamingHost : IAsyncDisposable
 
     public HttpClient Client { get; }
 
-    public static Task<StreamingHost> StartAsync(Action<JsonRpcHttpOptions>? configure = null) => StartAsync(kestrel: false, bufferBody: false, configure);
+    public static Task<StreamingHost> StartAsync(Action<JsonRpcHttpOptions>? configure = null, Action<JsonRpcServerOptions>? server = null)
+        => StartAsync(kestrel: false, bufferBody: false, configure, server);
 
     public static Task<StreamingHost> StartKestrelAsync(Action<JsonRpcHttpOptions>? configure = null) => StartAsync(kestrel: true, bufferBody: false, configure);
 
@@ -33,7 +35,7 @@ internal sealed class StreamingHost : IAsyncDisposable
     // compression and other wrapping middleware do.
     public static Task<StreamingHost> StartBufferedAsync() => StartAsync(kestrel: false, bufferBody: true, configure: null);
 
-    private static async Task<StreamingHost> StartAsync(bool kestrel, bool bufferBody, Action<JsonRpcHttpOptions>? configure)
+    private static async Task<StreamingHost> StartAsync(bool kestrel, bool bufferBody, Action<JsonRpcHttpOptions>? configure, Action<JsonRpcServerOptions>? server = null)
     {
         var builder = WebApplication.CreateSlimBuilder();
         if (kestrel)
@@ -45,7 +47,11 @@ internal sealed class StreamingHost : IAsyncDisposable
             builder.WebHost.UseTestServer();
         }
         builder.Services.AddJsonRpcServer(
-            options => options.ObjectFactory = new TestObjectFactory(),
+            options =>
+            {
+                options.ObjectFactory = new TestObjectFactory();
+                server?.Invoke(options);
+            },
             http => configure?.Invoke(http));
         var app = builder.Build();
         if (bufferBody)

@@ -11,4 +11,10 @@ internal enum PayloadDirection
 
     /// <summary>The result of a call, from the server to the client.</summary>
     Response = 2,
+
+    /// <summary>An item of a streamed call, from the server to the client (ADR-005, decision 7).</summary>
+    StreamItem = 3,
+
+    /// <summary>The result that ends a streamed call, from the server to the client (ADR-005, decision 7).</summary>
+    StreamResult = 4,
 }

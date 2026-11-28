@@ -189,7 +189,9 @@ The final response protects only itself.
 
 1. **Items are payloads in the format of the request** (ADR-003, decision 6), sealed with the request's codec and key,
    and read only in that format. An item carries no frame: the request's frame already protects the call against
-   replay, and a timestamp per item would not stop an item from being held back.
+   replay, and a timestamp per item would not stop an item from being held back. The final result of a stream carries
+   a frame when `PayloadOptions.RequireFrame` is set, exactly as an ordinary result does, so a reader opens it the same
+   way.
 2. **The request digest** is SHA-256 of the bytes the request envelope's Base64 `value` decodes to: the encrypted
    payload exactly as sent. The server computes it from the request it received, the client from the request it sent;
    it is never written to the wire. The built-in `AesCbcHmacPayloadEncryptor` uses a random IV, so no two requests share
@@ -201,6 +203,13 @@ The final response protects only itself.
 4. **The final result of a stream** uses the direction `0x04`, followed by the request digest, the number of items as an
    unsigned 64-bit big-endian integer, and the method. The client refuses a result whose count differs from what it
    received. A direction of its own keeps the result of an ordinary call (`0x02`) from ending a stream.
+   - Which binding the result takes depends on how the call arrived, not on the method. A call made through the
+     streaming entry (`DispatchStreamingAsync`) is answered with a `0x04` result even when its method does not
+     stream, with a count of 0. A streaming client therefore accepts `0x04` only, and still reads an ordinary method
+     as a call with no items (decision 2).
+   - The alternative, a client that accepts `0x02` when no item arrived, was rejected. A man in the middle could cut
+     the stream before its first item and end it with the `0x02` result of another call of the same method, which
+     reopens the swap of ADR-003, decision 5.
 5. **What this does not cover.**
    - Plain and encoded payloads have no HMAC (ADR-002), so their streams have no integrity either.
    - An `error` response is not authenticated (ADR-003, decision 5), so a man in the middle can still end a stream with
@@ -213,6 +222,15 @@ The final response protects only itself.
 
 Fixed vectors for other implementations, polhem-connector-js among them, are added to `PayloadWireVectorTests` with the
 implementation.
+
+The API that carries this:
+
+- **Payload:** `PayloadProcessor.CreateStreamSealer` and `CreateStreamOpener` take the request envelope and the key.
+  They return a `PayloadStreamSealer` for the server and a `PayloadStreamOpener` for the client; each keeps the count
+  of one call. The opener charges the items and the result to one decompression budget (decision 8).
+- **Server:** a filter learns that the caller can receive a stream from `JsonRpcRequestContext.AcceptsStream`. It
+  replaces how items are serialized with `JsonRpcRequestContext.StreamItemSerializer`, which the dispatcher calls for
+  one item at a time, in the order the items are sent. `PayloadFilter` uses both.
 
 Rejected identities for the stream:
 

@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Polhem.JsonRpc.Server;
 
@@ -48,7 +49,15 @@ internal sealed class JsonRpcStreamState : IDisposable
         }
     }
 
-    public async ValueTask WriteAsync(JsonElement value)
+    /// <summary>
+    /// Gets or sets what turns an item into the value of its notification, or <c>null</c> to serialize it as it is;
+    /// see <see cref="JsonRpcRequestContext.StreamItemSerializer"/>.
+    /// </summary>
+    public Func<object?, JsonElement>? ItemSerializer { get; set; }
+
+    // The item is serialized inside the gate, so a serializer that numbers the items numbers them in the order they
+    // are sent.
+    public async ValueTask WriteAsync(object? item, JsonTypeInfo typeInfo)
     {
         ThrowIfCompleted();
         await _gate.WaitAsync(Token).ConfigureAwait(false);
@@ -56,6 +65,7 @@ internal sealed class JsonRpcStreamState : IDisposable
         {
             ThrowIfCompleted();
             Token.ThrowIfCancellationRequested();
+            var value = ItemSerializer is { } serialize ? serialize(item) : JsonSerializer.SerializeToElement(item, typeInfo);
             var notification = new JsonRpcRequest(ItemMethod, ItemParams(value));
             try
             {
