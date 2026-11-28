@@ -115,6 +115,65 @@ public sealed partial class PayloadProcessor
     public PayloadEnvelope Seal(object? value, PayloadFormat format, string? codec = null, byte[]? key = null, long sequence = 0)
         => SealCore(value, format, binding: null, codec, key, sequence);
 
+    /// <summary>
+    /// Starts sealing the answer to a streamed call: its items, then its result, each bound to the request and to its
+    /// place in the stream (ADR-005, decision 7). For a server answering a caller that can receive a stream.
+    /// </summary>
+    /// <param name="method">The JSON-RPC method of the request.</param>
+    /// <param name="request">The envelope of the request, exactly as it arrived. The answer takes its format and codec,
+    /// and an encrypted answer is bound to the digest of its body.</param>
+    /// <param name="key">The key; required when the request is encrypted.</param>
+    /// <returns>The sealer, for this call only.</returns>
+    /// <exception cref="ArgumentException">The method is <see langword="null"/> or empty.</exception>
+    /// <remarks>
+    /// IMPORTANT: the binding tells streams apart by the digest of their request. An <see cref="IPayloadEncryptor"/> used
+    /// with streams must encrypt the same input to different bytes each time, as <see cref="AesCbcHmacPayloadEncryptor"/>
+    /// does with its random IV. The same request run twice still shares a digest, and the parts of the two runs can then
+    /// be joined unless the server refuses the second run, as replay protection does (see <see cref="PayloadStreamSealer"/>).
+    /// </remarks>
+    public PayloadStreamSealer CreateStreamSealer(string method, PayloadEnvelope request, byte[]? key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(method);
+        ArgumentNullException.ThrowIfNull(request);
+        return new PayloadStreamSealer(this, method, request.Format, request.Codec, key, RequestDigest(request));
+    }
+
+    /// <summary>
+    /// Starts opening the answer to a streamed call: its items, in order, then its result (ADR-005, decision 7). For a
+    /// client reading the stream of a request it sent.
+    /// </summary>
+    /// <param name="method">The JSON-RPC method the call was sent to.</param>
+    /// <param name="request">The envelope of the request, exactly as it was sent. The answer must be in its format, and
+    /// an encrypted answer must be bound to the digest of its body.</param>
+    /// <param name="key">The key; required when the request is encrypted.</param>
+    /// <returns>The opener, for this call only.</returns>
+    /// <exception cref="ArgumentException">The method is <see langword="null"/> or empty.</exception>
+    /// <remarks>
+    /// The items and the result share one decompression budget of
+    /// <see cref="PayloadOptions.MaxDecompressedBytesPerMessage"/>, as the calls of a batch share one on the server.
+    /// </remarks>
+    public PayloadStreamOpener CreateStreamOpener(string method, PayloadEnvelope request, byte[]? key)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(method);
+        ArgumentNullException.ThrowIfNull(request);
+        return new PayloadStreamOpener(this, method, request.Format, key, RequestDigest(request),
+            new PayloadDecompressionBudget(_options.MaxDecompressedBytesPerMessage));
+    }
+
+    // SHA-256 of the bytes the envelope's Base64 value decodes to (ADR-005, decision 7). Only an encrypted request has a
+    // digest that anything binds; a plain one has no body, and its answer is bound to nothing.
+    private static byte[] RequestDigest(PayloadEnvelope request) => request.Body is { } body
+        ? System.Security.Cryptography.SHA256.HashData(body)
+        : new byte[PayloadBinding.RequestDigestSize];
+
+    internal PayloadEnvelope SealStreamPart(object? value, PayloadFormat format, PayloadBinding binding, string codec, byte[]? key)
+        => SealCore(value, format, binding, codec, key, sequence: 0);
+
+    // An item of a stream carries no frame; everything else, the result of a stream included, carries one when frames
+    // are required (ADR-005, decision 7).
+    private bool IsFramed(PayloadBinding? binding) =>
+        _options.RequireFrame && binding?.Direction != PayloadDirection.StreamItem;
+
     private PayloadEnvelope SealCore(object? value, PayloadFormat format, PayloadBinding? binding, string? codec, byte[]? key, long sequence)
     {
         codec ??= string.Empty;
@@ -128,7 +187,7 @@ public sealed partial class PayloadProcessor
 
         // A result answers in the format of its request, so a null result is sealed too: with no type and an empty body,
         // which reads the same whatever the codec (ADR-003, decision 6). Parameters are never null.
-        bool emptyResult = value == null && binding?.Direction == PayloadDirection.Response;
+        bool emptyResult = value == null && binding?.Direction is PayloadDirection.Response or PayloadDirection.StreamResult;
         if (value == null && !emptyResult)
             throw new InvalidOperationException("An encoded payload needs a value.");
         if (format == PayloadFormat.Encrypted && (key == null || key.Length == 0))
@@ -150,7 +209,7 @@ public sealed partial class PayloadProcessor
             bytes = Encode(value, type, _options.ResolveCodec(codec));
         }
 
-        if (_options.RequireFrame)
+        if (IsFramed(binding))
         {
             // Put in front after encoding and before encryption, so the HMAC covers the frame.
             bytes = new PayloadFrame(_options.TimeProvider.GetUtcNow().ToUnixTimeMilliseconds(), sequence).Prepend(bytes);

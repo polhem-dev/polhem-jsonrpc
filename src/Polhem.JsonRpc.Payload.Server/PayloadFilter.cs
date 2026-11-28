@@ -9,6 +9,11 @@ namespace Polhem.JsonRpc.Payload.Server;
 /// It runs after the method is resolved and allowed, and after any filter placed before it, so a body is decrypted only
 /// for a call that is allowed to happen. The opened payload is left in the request items as a
 /// <see cref="PayloadRequest"/>; <see cref="PayloadParameterBinder"/> binds the parameter from it.
+/// <para>
+/// For a caller that can receive a stream, each item is sealed in the format of the request, and the result is sealed
+/// as the end of a stream, bound to the request and to the number of items, even when the method writes none
+/// (ADR-005, decision 7).
+/// </para>
 /// </remarks>
 public sealed class PayloadFilter : IJsonRpcFilter
 {
@@ -93,11 +98,21 @@ public sealed class PayloadFilter : IJsonRpcFilter
         cancellationToken.ThrowIfCancellationRequested();
         new PayloadRequest(envelope.Format, envelope.Codec, value, frame).Attach(context);
 
+        // Decided by how the call arrived, not by the method: a streaming caller expects the result of a stream, and a
+        // method that writes no items ends one with none (ADR-005, decision 7).
+        var stream = context.AcceptsStream ? _processor.CreateStreamSealer(method, envelope, key) : null;
+        if (stream is not null && context.Method?.ItemType is not null)
+        {
+            context.StreamItemSerializer = stream.SealItem;
+        }
+
         await next(context).ConfigureAwait(false);
 
         // The result answers in the format of the request, a null one included, so a client that sent an encrypted call
         // accepts nothing less (ADR-003, decision 6).
-        context.Result = _processor.SealResponse(method, context.ReturnValue, envelope.Format, envelope.Codec, key).ToElement();
+        context.Result = stream is not null
+            ? stream.SealResult(context.ReturnValue).ToElement()
+            : _processor.SealResponse(method, context.ReturnValue, envelope.Format, envelope.Codec, key).ToElement();
     }
 
     private void ValidateTimestamp(PayloadFrame frame)

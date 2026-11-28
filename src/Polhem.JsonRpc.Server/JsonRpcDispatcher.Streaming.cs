@@ -17,9 +17,10 @@ public sealed partial class JsonRpcDispatcher
     /// <param name="sink">Where the notifications go.</param>
     /// <param name="cancellationToken">A token that cancels the call.</param>
     /// <returns>
-    /// The response, or <c>null</c> for a notification. A method that does not stream is run as
-    /// <see cref="DispatchAsync"/> runs it, without calling the sink. A streaming method called as a notification is
-    /// not run, because nobody would read what it produced.
+    /// The response, or <c>null</c> for a notification. A method that does not stream is run without calling the sink,
+    /// but a filter may still answer it in the form of a stream, because <see cref="JsonRpcRequestContext.AcceptsStream"/>
+    /// is true: the payload envelope seals its result as the end of a stream of no items. A streaming method called as a
+    /// notification is not run, because nobody would read what it produced.
     /// </returns>
     /// <remarks>
     /// The sink's <see cref="IJsonRpcStreamSink.StartAsync"/> is called only when a streaming method is about to run.
@@ -68,6 +69,7 @@ public sealed partial class JsonRpcDispatcher
         var state = context.Stream!;
         var writerType = typeof(JsonRpcStream<>).MakeGenericType(method.ItemType!);
         var writer = Activator.CreateInstance(writerType, state, _serializerOptions.GetTypeInfo(method.ItemType!))!;
+        state.ItemSerializer = context.StreamItemSerializer;
         try
         {
             await state.StartAsync().ConfigureAwait(false);

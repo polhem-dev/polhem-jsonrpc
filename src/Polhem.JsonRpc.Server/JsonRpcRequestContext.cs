@@ -82,6 +82,34 @@ public sealed class JsonRpcRequestContext
     internal JsonRpcStreamState? Stream { get; set; }
 
     /// <summary>
+    /// Gets whether the caller can receive a stream: the call came through
+    /// <see cref="JsonRpcDispatcher.DispatchStreamingAsync"/>, alone and not as a notification. It is true for a method
+    /// that does not stream as well, whose answer then carries no items.
+    /// </summary>
+    /// <remarks>
+    /// A filter that writes the answer in its own form uses it to answer a streaming caller in the form of a stream,
+    /// even when the method writes no items, as the payload envelope binds the result of a stream (ADR-005, decision 7).
+    /// </remarks>
+    public bool AcceptsStream => Stream is not null && !Request.IsNotification;
+
+    /// <summary>
+    /// Gets or sets a function that turns each item of a streaming method into the <c>value</c> of its <c>rpc.item</c>
+    /// notification, or <c>null</c> to serialize the item with <see cref="JsonRpcServerOptions.SerializerOptions"/>.
+    /// </summary>
+    /// <remarks>
+    /// A filter sets it before calling <c>next</c>, as a host's payload envelope seals each item. It is called for one
+    /// item at a time, in the order the items are sent, so it may count them. An exception it throws fails that write,
+    /// and the method sees it.
+    /// <para>
+    /// WARNING: the dispatcher reads the property once, when the method is about to run, so whatever the innermost filter
+    /// left there is used. A filter placed after one that seals the items should wrap the function it finds rather than
+    /// replace it or set it to <c>null</c>: the items of an encrypted call would otherwise go out unsealed, and the client
+    /// refusing them comes too late to keep them secret. Nothing checks this.
+    /// </para>
+    /// </remarks>
+    public Func<object?, JsonElement>? StreamItemSerializer { get; set; }
+
+    /// <summary>
     /// Gets the result as JSON: <see cref="Result"/> when it is set, otherwise <see cref="ReturnValue"/> serialized
     /// with <see cref="JsonRpcServerOptions.SerializerOptions"/>. The serialized value is kept in
     /// <see cref="Result"/>.

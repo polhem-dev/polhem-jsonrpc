@@ -133,6 +133,77 @@ public sealed class PayloadConnector
     public Task InvokeAsync(string method, object? parameters, PayloadFormat format, CancellationToken cancellationToken)
         => _connector.InvokeAsync(method, Wrap(method, parameters, format, KeyFor(format)), cancellationToken);
 
+    /// <summary>
+    /// Calls a streaming method in the format of <see cref="PayloadConnectorOptions.Format"/>: each item reaches
+    /// <paramref name="onItem"/> as the server writes it, and the result is returned once the stream has ended.
+    /// </summary>
+    /// <typeparam name="TItem">The type of an item, <c>{Action}Item</c> on the server.</typeparam>
+    /// <typeparam name="TResult">The type of the result. <see cref="object"/> opens the result into the type its
+    /// envelope names, which must be registered with <see cref="PayloadOptions.TypeResolver"/>.</typeparam>
+    /// <param name="method">The method name.</param>
+    /// <param name="parameters">The parameters. Only a plain call may pass <see langword="null"/>.</param>
+    /// <param name="onItem">Called for each item, one at a time and in order.</param>
+    /// <param name="cancellationToken">A token that cancels the call.</param>
+    /// <returns>The result, or the default value when the method returns nothing.</returns>
+    /// <exception cref="JsonRpcErrorException">The server answered with an error. Items before it have already reached
+    /// <paramref name="onItem"/>.</exception>
+    /// <exception cref="NotSupportedException">The transport of the connector cannot stream.</exception>
+    /// <exception cref="InvalidPayloadException">An item or the result is not an envelope, or not in the format of the call.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// An encrypted item or result fails authentication: it belongs to another call, is out of order or repeated, or
+    /// the result ends the stream before all of its items arrived.
+    /// </exception>
+    [SuppressMessage("ApiDesign", "RS0027:API with optional parameter(s) should have the most parameters amongst its public overloads",
+        Justification = "The signature is JsonRpcConnector.InvokeStreamingAsync, so that a plain call and a sealed one are written alike.")]
+    public Task<TResult?> InvokeStreamingAsync<TItem, TResult>(string method, object? parameters,
+        Func<TItem, CancellationToken, ValueTask> onItem, CancellationToken cancellationToken = default)
+        => InvokeStreamingAsync<TItem, TResult>(method, parameters, _format, onItem, cancellationToken);
+
+    /// <summary>
+    /// Calls a streaming method in the given format: each item reaches <paramref name="onItem"/> as the server writes it,
+    /// and the result is returned once the stream has ended.
+    /// </summary>
+    /// <typeparam name="TItem">The type of an item, <c>{Action}Item</c> on the server.</typeparam>
+    /// <typeparam name="TResult">The type of the result. <see cref="object"/> opens the result into the type its
+    /// envelope names, which must be registered with <see cref="PayloadOptions.TypeResolver"/>.</typeparam>
+    /// <param name="method">The method name.</param>
+    /// <param name="parameters">The parameters. Only a plain call may pass <see langword="null"/>.</param>
+    /// <param name="format">The format of this call; the items and the result come back in it.</param>
+    /// <param name="onItem">Called for each item, one at a time and in order.</param>
+    /// <param name="cancellationToken">A token that cancels the call.</param>
+    /// <returns>The result, or the default value when the method returns nothing.</returns>
+    /// <exception cref="JsonRpcErrorException">The server answered with an error. Items before it have already reached
+    /// <paramref name="onItem"/>.</exception>
+    /// <exception cref="NotSupportedException">The transport of the connector cannot stream.</exception>
+    /// <exception cref="InvalidPayloadException">An item or the result is not an envelope, or not in the format of the call.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// An encrypted item or result fails authentication: it belongs to another call, is out of order or repeated, or
+    /// the result ends the stream before all of its items arrived.
+    /// </exception>
+    /// <remarks>
+    /// The items are opened as <typeparamref name="TItem"/>: the envelope's <c>type</c> only has to agree with it. The
+    /// items and the result share one decompression budget of <see cref="PayloadOptions.MaxDecompressedBytesPerMessage"/>,
+    /// so a long stream, such as a chat, may need a larger value than single calls do. A method that does not stream is
+    /// answered with no items.
+    /// </remarks>
+    public async Task<TResult?> InvokeStreamingAsync<TItem, TResult>(string method, object? parameters, PayloadFormat format,
+        Func<TItem, CancellationToken, ValueTask> onItem, CancellationToken cancellationToken)
+    {
+        ArgumentNullException.ThrowIfNull(onItem);
+        var key = KeyFor(format);
+        var sealedParameters = Wrap(method, parameters, format, key);
+        var stream = _processor.CreateStreamOpener(method, PayloadEnvelope.Read(sealedParameters), key);
+
+        var result = await _connector.InvokeStreamingAsync<JsonElement, JsonElement?>(method, sealedParameters,
+            (item, itemToken) => onItem(stream.OpenItem<TItem>(item)!, itemToken),
+            cancellationToken).ConfigureAwait(false);
+
+        // `OpenResult<object>` would demand an envelope typed as object, which no server writes.
+        return typeof(TResult) == typeof(object)
+            ? (TResult?)stream.OpenResult(result)
+            : stream.OpenResult<TResult>(result);
+    }
+
     private byte[]? KeyFor(PayloadFormat format) => format == PayloadFormat.Encrypted ? _keyProvider?.Invoke() : null;
 
     private JsonElement Wrap(string method, object? parameters, PayloadFormat format, byte[]? key)
