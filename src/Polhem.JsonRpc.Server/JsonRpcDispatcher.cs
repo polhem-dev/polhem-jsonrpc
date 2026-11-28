@@ -17,7 +17,7 @@ namespace Polhem.JsonRpc.Server;
 /// The dispatcher is thread-safe and meant to be shared. The options are read when it is created; later changes to
 /// them have no effect.
 /// </remarks>
-public sealed class JsonRpcDispatcher
+public sealed partial class JsonRpcDispatcher
 {
     internal const string ReflectionMessage =
         "The dispatcher resolves methods and binds parameters by reflection, which trimming and Native AOT do not support.";
@@ -128,7 +128,7 @@ public sealed class JsonRpcDispatcher
                 responses.Add(JsonRpcResponse.Failure(entry.ErrorId, entry.Error));
                 continue;
             }
-            var response = await DispatchCoreAsync(entry.Request, transport, messageItems, cancellationToken).ConfigureAwait(false);
+            var response = await DispatchCoreAsync(entry.Request, transport, messageItems, stream: null, parsed.IsBatch, cancellationToken).ConfigureAwait(false);
             if (response is not null) { responses.Add(response); }
         }
         return new JsonRpcDispatchResult(parsed.IsBatch, responses);
@@ -155,7 +155,7 @@ public sealed class JsonRpcDispatcher
         foreach (var request in requests)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var response = await DispatchCoreAsync(request, transport, messageItems, cancellationToken).ConfigureAwait(false);
+            var response = await DispatchCoreAsync(request, transport, messageItems, stream: null, inBatch: true, cancellationToken).ConfigureAwait(false);
             if (response is not null) { responses.Add(response); }
         }
         return responses;
@@ -168,15 +168,22 @@ public sealed class JsonRpcDispatcher
     /// <param name="transport">What the transport knows about the call.</param>
     /// <param name="cancellationToken">A token that cancels the call.</param>
     /// <returns>The response, or <c>null</c> for a notification, which is not answered even when it fails.</returns>
+    /// <remarks>
+    /// A streaming method is not run: the caller has no way to receive its items, so the call is answered with
+    /// <see cref="JsonRpcErrorCodes.InvalidRequest"/> and <c>data</c> <c>{"reason":"streaming-required"}</c>. Use
+    /// <see cref="DispatchStreamingAsync"/> for a caller that can.
+    /// </remarks>
     public Task<JsonRpcResponse?> DispatchAsync(JsonRpcRequest request, JsonRpcTransportInfo transport, CancellationToken cancellationToken = default)
-        => DispatchCoreAsync(request, transport, messageItems: null, cancellationToken);
+        => DispatchCoreAsync(request, transport, messageItems: null, stream: null, inBatch: false, cancellationToken);
 
+    // `stream` is null when the caller cannot receive items, and `inBatch` says why, for the error a streaming method
+    // is then answered with. When it is set, its token, which the sink can cancel, replaces the caller's.
     private async Task<JsonRpcResponse?> DispatchCoreAsync(JsonRpcRequest request, JsonRpcTransportInfo transport,
-        IDictionary<string, object?>? messageItems, CancellationToken cancellationToken)
+        IDictionary<string, object?>? messageItems, JsonRpcStreamState? stream, bool inBatch, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(transport);
-        var context = new JsonRpcRequestContext(request, transport, cancellationToken) { SerializerOptions = _serializerOptions };
+        var context = new JsonRpcRequestContext(request, transport, cancellationToken) { SerializerOptions = _serializerOptions, Stream = stream };
         if (messageItems is not null) { context.MessageItems = messageItems; }
 
         JsonRpcResponse? response = null;
@@ -195,11 +202,12 @@ public sealed class JsonRpcDispatcher
             var method = FindAction(instance.GetType(), action)
                 ?? throw new JsonRpcErrorException(JsonRpcErrorCodes.MethodNotFound, MethodNotFoundMessage);
             context.Method = new JsonRpcMethod(progId, action, instance, method);
+            ThrowIfCannotStream(context, inBatch);
 
             await RunFiltersAsync(context, 0).ConfigureAwait(false);
             response = JsonRpcResponse.Success(request.Id, context.GetResult());
         }
-        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested && stream?.Failure is null)
         {
             throw;
         }
@@ -223,6 +231,9 @@ public sealed class JsonRpcDispatcher
             }
         }
 
+        // The sink failing means the caller cannot be reached, so there is nobody to answer: the transport learns of it
+        // from the exception instead.
+        if (stream?.Failure is { } failure) { ExceptionDispatchInfo.Throw(failure); }
         if (request.IsNotification) { return null; }
         return response!;
     }
@@ -256,7 +267,9 @@ public sealed class JsonRpcDispatcher
     {
         var method = context.Method!;
         var argument = _binder.Bind(context);
-        var (value, valueType) = await InvokeMethodAsync(method.MethodInfo, method.Instance, argument).ConfigureAwait(false);
+        var (value, valueType) = method.ItemType is null
+            ? await InvokeMethodAsync(method.MethodInfo, method.Instance, [argument]).ConfigureAwait(false)
+            : await InvokeStreamingMethodAsync(context, argument).ConfigureAwait(false);
         context.ReturnValue = value;
         context.ReturnType = valueType;
     }
@@ -315,12 +328,12 @@ public sealed class JsonRpcDispatcher
 
     [UnconditionalSuppressMessage("Trimming", "IL2075",
         Justification = "The constructor requires unreferenced code; Result is read from the task type the method declares.")]
-    private static async ValueTask<(object? Value, Type? ValueType)> InvokeMethodAsync(MethodInfo method, object instance, object? argument)
+    private static async ValueTask<(object? Value, Type? ValueType)> InvokeMethodAsync(MethodInfo method, object instance, object?[] arguments)
     {
         object? returned;
         try
         {
-            returned = method.Invoke(instance, [argument]);
+            returned = method.Invoke(instance, arguments);
         }
         catch (TargetInvocationException ex) when (ex.InnerException is not null)
         {
