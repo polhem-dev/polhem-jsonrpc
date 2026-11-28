@@ -32,11 +32,17 @@ public class PayloadStreamingTests
 
     private sealed class Policy : IPayloadServerPolicy
     {
+        public string? ReplayScope { get; init; }
+
         public ValueTask<byte[]?> GetKeyAsync(JsonRpcRequestContext context) => ValueTask.FromResult<byte[]?>(s_key);
+
+        public string? GetReplayScope(JsonRpcRequestContext context) => ReplayScope;
+
+        public bool RequiresUniqueSequence(JsonRpcRequestContext context) => ReplayScope is not null;
     }
 
-    private static JsonRpcDispatcher Dispatcher(PayloadOptions options) =>
-        DispatcherFixture.Create(server => server.UsePayload(options, new Policy()));
+    private static JsonRpcDispatcher Dispatcher(PayloadOptions options, Policy? policy = null) =>
+        DispatcherFixture.Create(server => server.UsePayload(options, policy ?? new Policy()));
 
     private static PayloadConnector Connector(IJsonRpcTransport transport, PayloadFormat format, PayloadOptions options) =>
         new(new JsonRpcConnector(transport), new PayloadProcessor(options), new PayloadConnectorOptions { Format = format, KeyProvider = () => s_key });
@@ -170,7 +176,37 @@ public class PayloadStreamingTests
         Assert.Equal(3, result!.Written);
     }
 
+    [Fact(DisplayName = "Payload stream over HTTP: an ordinary encrypted call succeeds when the HttpClient asks for text/event-stream by default")]
+    public async Task InvokeAsync_DefaultAcceptsEventStream_StillReadsOrdinaryResult()
+    {
+        var options = Options();
+        await using var host = await StreamingHost.StartAsync(server: server => server.UsePayload(options, new Policy()));
+        host.Client.DefaultRequestHeaders.Accept.ParseAdd("text/event-stream");
+        var connector = Connector(new HttpTransport(host.Client, new Uri("/api", UriKind.Relative)), PayloadFormat.Encrypted, options);
+
+        var result = await connector.InvokeAsync<SubtractResponse>("Stream.Subtract", new SubtractRequest(8, 3));
+
+        Assert.Equal(5, result!.Difference);
+    }
+
     // ---- What a man in the middle can do to an encrypted stream ----
+
+    [Fact(DisplayName = "Payload attack: with replay protection on, the same streaming request sent again is refused, so two runs cannot be joined")]
+    public async Task Attack_ReplayStreamingRequest_IsRefusedWithReplayProtection()
+    {
+        var options = Options();
+        var transport = new InProcessTransport(Dispatcher(options, new Policy { ReplayScope = "session-1" }));
+        var sealedParameters = new PayloadProcessor(options).WrapRequest(Count, new CountRequest(2, "attack-replay"), PayloadFormat.Encrypted, key: s_key, sequence: 1);
+        var request = new JsonRpcRequest(Count, sealedParameters, JsonRpcId.FromNumber(1));
+        var items = 0;
+
+        var first = await transport.SendStreamingAsync(request, (_, _) => { items++; return ValueTask.CompletedTask; });
+        var second = await transport.SendStreamingAsync(request, (_, _) => { items++; return ValueTask.CompletedTask; });
+
+        Assert.True(first.IsSuccess);
+        Assert.False(second.IsSuccess);
+        Assert.Equal(2, items);
+    }
 
     [Fact(DisplayName = "Payload attack: dropping an item makes the next one fail authentication")]
     public async Task Attack_DropItem_IsRefused()

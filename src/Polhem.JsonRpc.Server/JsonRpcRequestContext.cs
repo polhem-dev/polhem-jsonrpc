@@ -100,6 +100,11 @@ public sealed class JsonRpcRequestContext
     /// A filter sets it before calling <c>next</c>, as a host's payload envelope seals each item. It is called for one
     /// item at a time, in the order the items are sent, so it may count them. An exception it throws fails that write,
     /// and the method sees it.
+    /// <para>
+    /// WARNING: the last value set before the method runs is the one used. A filter placed after one that seals the items
+    /// must wrap the function it finds, never replace it or set it to <c>null</c>: the items of an encrypted call would
+    /// otherwise go out unsealed, and the client refusing them comes too late to keep them secret.
+    /// </para>
     /// </remarks>
     public Func<object?, JsonElement>? StreamItemSerializer { get; set; }
 

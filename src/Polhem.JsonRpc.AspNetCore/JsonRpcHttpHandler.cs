@@ -129,7 +129,8 @@ public sealed class JsonRpcHttpHandler
                     return;
                 }
 
-                // The method does not stream, or the call failed before it ran: answered as any single request is.
+                // The method does not stream, or the call failed before it ran: written as JSON, with the chosen status.
+                // A filter may still have answered it as a stream of no items (JsonRpcRequestContext.AcceptsStream).
                 if (response is null)
                 {
                     httpContext.Response.StatusCode = StatusCodes.Status204NoContent;

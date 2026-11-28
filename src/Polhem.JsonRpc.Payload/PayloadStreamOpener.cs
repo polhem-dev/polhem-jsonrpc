@@ -9,8 +9,10 @@ namespace Polhem.JsonRpc.Payload;
 /// <remarks>
 /// An encrypted item must be bound to the digest of the request, to the next sequence number and to the method, and
 /// the result to the digest, to the number of items opened before it and to the method (ADR-005, decision 7). An item
-/// that was dropped, repeated, reordered or taken from another stream, and a result that ends the stream early, fail
-/// authentication. Plain and encoded streams have no HMAC, and nothing in them is checked this way.
+/// that was dropped, repeated, reordered or taken from the stream of another request, and a result that ends the
+/// stream early, fail authentication. Two runs of the same request share a digest, so their parts can be joined unless
+/// the server refuses to run a request twice (see <see cref="PayloadStreamSealer"/>). Plain and encoded streams have no
+/// HMAC, and nothing in them is checked this way.
 /// <para>
 /// The caller always names the item type: the envelope's <c>type</c> is outside the HMAC, so it only has to agree.
 /// It is not thread-safe; the items of a call are read one at a time.

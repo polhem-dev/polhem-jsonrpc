@@ -8,9 +8,14 @@ namespace Polhem.JsonRpc.Payload;
 /// <remarks>
 /// An encrypted item is bound to the digest of the request, to its sequence number and to the method; the result is
 /// bound to the digest, to the number of items sealed before it and to the method (ADR-005, decision 7). A reader that
-/// sees an item dropped, repeated, reordered or taken from another stream, or a stream cut short, cannot authenticate
-/// what follows. Items carry no frame; the result carries one when <see cref="PayloadOptions.RequireFrame"/> is set,
-/// as an ordinary result does.
+/// sees an item dropped, repeated, reordered or taken from the stream of another request, or a stream cut short, cannot
+/// authenticate what follows. Items carry no frame; the result carries one when <see cref="PayloadOptions.RequireFrame"/>
+/// is set, as an ordinary result does.
+/// <para>
+/// WARNING: two runs of the same request share a digest, so their parts can be joined into a stream the server never
+/// sent. Only replay protection stops a request from running twice: <see cref="PayloadOptions.RequireFrame"/>, a
+/// replay scope and a policy that requires unique sequence numbers, as for ordinary calls.
+/// </para>
 /// <para>
 /// It is not thread-safe. The dispatcher seals the items of a call one at a time, in the order they are sent.
 /// </para>

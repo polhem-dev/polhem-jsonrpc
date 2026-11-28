@@ -126,9 +126,10 @@ public sealed partial class PayloadProcessor
     /// <returns>The sealer, for this call only.</returns>
     /// <exception cref="ArgumentException">The method is <see langword="null"/> or empty.</exception>
     /// <remarks>
-    /// IMPORTANT: two requests must never share a digest, so an <see cref="IPayloadEncryptor"/> used with streams must
-    /// encrypt the same input to different bytes each time, as <see cref="AesCbcHmacPayloadEncryptor"/> does with its
-    /// random IV.
+    /// IMPORTANT: the binding tells streams apart by the digest of their request. An <see cref="IPayloadEncryptor"/> used
+    /// with streams must encrypt the same input to different bytes each time, as <see cref="AesCbcHmacPayloadEncryptor"/>
+    /// does with its random IV. The same request run twice still shares a digest, and the parts of the two runs can then
+    /// be joined; only replay protection prevents that (see <see cref="PayloadStreamSealer"/>).
     /// </remarks>
     public PayloadStreamSealer CreateStreamSealer(string method, PayloadEnvelope request, byte[]? key)
     {

@@ -188,15 +188,16 @@ stream short and ending it with another final response; and moving items in from
 The final response protects only itself.
 
 1. **Items are payloads in the format of the request** (ADR-003, decision 6), sealed with the request's codec and key,
-   and read only in that format. An item carries no frame: the request's frame already protects the call against
-   replay, and a timestamp per item would not stop an item from being held back. The final result of a stream carries
+   and read only in that format. An item carries no frame: a timestamp per item would not stop an item from being held
+   back, and replay is a matter for the request (point 5). The final result of a stream carries
    a frame when `PayloadOptions.RequireFrame` is set, exactly as an ordinary result does, so a reader opens it the same
    way.
 2. **The request digest** is SHA-256 of the bytes the request envelope's Base64 `value` decodes to: the encrypted
    payload exactly as sent. The server computes it from the request it received, the client from the request it sent;
-   it is never written to the wire. The built-in `AesCbcHmacPayloadEncryptor` uses a random IV, so no two requests share
-   a digest. An `IPayloadEncryptor` that encrypts the same input to the same bytes would let two identical unframed
-   requests share one, so an encryptor used with streams must not be deterministic.
+   it is never written to the wire. The built-in `AesCbcHmacPayloadEncryptor` uses a random IV, so two requests the
+   client seals never share a digest. An `IPayloadEncryptor` that encrypts the same input to the same bytes would let
+   two identical unframed requests share one, so an encryptor used with streams must not be deterministic. The same
+   request delivered twice does share one; see point 5.
 3. **An item's HMAC covers**, after the ciphertext as in ADR-003: the direction `0x03`, the 32-byte request digest, the
    item's sequence number as an unsigned 64-bit big-endian integer counting from 0, and the method in UTF-8, last and
    without a length prefix as in ADR-003. The reader expects the next number and refuses the call on any other.
@@ -216,6 +217,13 @@ The final response protects only itself.
      one. The client then sees a failed call, not a shortened success.
    - SSE comments are outside every payload. One inserted by an attacker only resets the client's idle timer
      (decision 8), no more than holding the connection open already does.
+   - **A request the server runs twice.** The binding tells streams apart by their request. A man in the middle who
+     sends the same encrypted request to the server again gets a second stream with the same digest, so it can join the
+     first items of one run to the rest of the other and its result. For a method whose output varies, such as a chat,
+     the client then sees a stream the server never sent. The defence is the one ordinary calls already have against
+     replay: `PayloadOptions.RequireFrame`, a replay scope and `IPayloadServerPolicy.RequiresUniqueSequence`, so that
+     the server refuses the second run. Without them an ordinary call can be run twice as well. Turning them on is the
+     deployment's choice, as for ordinary calls; streaming methods do not require it.
 6. **Effect on ADR-003, decision 5.** The final result of a stream is bound to its request, so the swap of results of
    the same method that decision accepts is closed for streamed calls. Ordinary calls are unchanged; binding their
    results the same way would be a separate change of the wire format.
