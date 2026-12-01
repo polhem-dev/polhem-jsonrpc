@@ -14,6 +14,18 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
   `JsonRpcClientOptions.Timeout`, so a server could make `InvokeStreamingAsync` take any amount of memory, or wait as
   long as the call may last, by answering with JSON instead of a stream. A method that does not stream, called with
   `InvokeStreamingAsync`, now fails with `InvalidDataException` when its answer is larger than 4 MiB by default.
+- `PayloadConnector.InvokeAsync`, the overload that returns nothing, checks the result before it returns: it must be in
+  the format of the call and, when encrypted, authenticate for the method. It took any answer as the confirmation that
+  the method ran, so somebody on the way could answer an encrypted call without passing it on.
+- `JsonRpcDispatcher` refuses streaming methods, with `-32603` and before they run, while a filter of
+  `Polhem.JsonRpc.Payload.Server` before 1.3 is in the pipeline. That filter does not know of items, so under
+  `Polhem.JsonRpc.Server` 1.3 every item of an encrypted call went out unencrypted. Upgrade the Polhem.JsonRpc
+  packages together.
+
+### Added
+
+- `PayloadProcessor.VerifyResult` checks that a result answers a call, its format and authentication, without reading
+  its value or resolving its type.
 
 ### Fixed
 

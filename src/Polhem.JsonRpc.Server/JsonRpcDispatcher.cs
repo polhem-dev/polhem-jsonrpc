@@ -31,6 +31,7 @@ public sealed partial class JsonRpcDispatcher
     private readonly ConcurrentDictionary<Type, Lazy<FrozenDictionary<string, MethodInfo>>> _actions = new();
     private readonly IJsonRpcParameterBinder _binder;
     private readonly IJsonRpcFilter[] _filters;
+    private readonly string? _filterUnawareOfItems;
     private readonly JsonSerializerOptions _serializerOptions;
     private readonly Func<Exception, JsonRpcRequestContext, JsonRpcError?>? _exceptionMapper;
     private readonly bool _includeExceptionDetails;
@@ -94,6 +95,7 @@ public sealed partial class JsonRpcDispatcher
         _policy = options.MethodPolicy ?? throw new ArgumentException("MethodPolicy is required.", nameof(options));
         _binder = options.ParameterBinder ?? new DefaultParameterBinder(_serializerOptions);
         _filters = [.. options.Filters];
+        _filterUnawareOfItems = FindFilterUnawareOfItems(_filters);
         _exceptionMapper = options.ExceptionMapper;
         _includeExceptionDetails = options.IncludeExceptionDetails;
         _maxBatchSize = options.MaxBatchSize;

@@ -13,6 +13,15 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
   `StreamIdleTimeout`。原本會讀完整個回覆，除了 `JsonRpcClientOptions.Timeout` 之外沒有任何上限，伺服器只要以 JSON
   而不是串流回覆，就能讓 `InvokeStreamingAsync` 用掉任意多的記憶體，或一直等到呼叫的時限。以 `InvokeStreamingAsync`
   呼叫不串流的方法時，回覆超過預設的 4 MiB 會擲 `InvalidDataException`。
+- `PayloadConnector.InvokeAsync` 不回傳值的多載，在返回前會檢查結果：必須是呼叫的格式，加密時還必須通過該方法的認證。
+  原本任何回覆都被當成方法已執行的確認，途中的人可以不轉送加密呼叫，自己回覆。
+- 管線中有 1.3 以前的 `Polhem.JsonRpc.Payload.Server` filter 時，`JsonRpcDispatcher` 會拒絕串流方法：回
+  `-32603`，方法不執行。那個 filter 不認得項目，在 `Polhem.JsonRpc.Server` 1.3 底下，加密呼叫的每個項目都會以
+  明文送出。Polhem.JsonRpc 各套件請一起升級。
+
+### 新增
+
+- `PayloadProcessor.VerifyResult` 檢查結果是否回應了這個呼叫（格式與認證），不讀取值，也不解析型別。
 
 ### 修正
 

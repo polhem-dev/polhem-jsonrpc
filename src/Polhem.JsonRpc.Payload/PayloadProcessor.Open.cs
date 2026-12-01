@@ -78,6 +78,49 @@ public sealed partial class PayloadProcessor
     }
 
     /// <summary>
+    /// Checks that the result of a call to a method answers it, without reading its value: the result must be in the
+    /// format of the request, and an encrypted result must authenticate as bound to the method and to the response
+    /// direction.
+    /// </summary>
+    /// <param name="method">The JSON-RPC method the call was sent to.</param>
+    /// <param name="requestFormat">The format the request was sent in; the result must be in the same format.</param>
+    /// <param name="payload">The <c>result</c> element.</param>
+    /// <param name="key">The key; required when the envelope is encrypted.</param>
+    /// <remarks>
+    /// For a caller that does not use the result, so that its type need not be registered with
+    /// <see cref="PayloadOptions.TypeResolver"/>. Only an encrypted result proves who wrote it; a plain or encoded one is
+    /// checked for its format alone.
+    /// </remarks>
+    /// <exception cref="ArgumentException">The method is <see langword="null"/> or empty.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// The key is missing, or <see cref="NoPayloadEncryptor"/> is set without <see cref="PayloadOptions.AllowNoEncryption"/>.
+    /// </exception>
+    /// <exception cref="InvalidPayloadException">
+    /// The element is not an envelope, the result is in another format than the request, or an encoded or encrypted
+    /// envelope has no body.
+    /// </exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">
+    /// An encrypted body is malformed or fails authentication, which includes a body bound to another method or
+    /// direction, or the key is not the size the encryptor needs.
+    /// </exception>
+    /// <exception cref="ReplayRejectedException">Frames are required and the body's frame is missing or of another version.</exception>
+    /// <exception cref="NotSupportedException">The encryptor does not authenticate associated data.</exception>
+    public void VerifyResult(string method, PayloadFormat requestFormat, JsonElement? payload, byte[]? key = null)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(method);
+        var envelope = PayloadEnvelope.Read(payload);
+        EnsureAnswersRequest(envelope, requestFormat);
+        if (envelope.Format != PayloadFormat.Encrypted) { return; }
+
+        var bytes = envelope.Body ?? throw new InvalidPayloadException("An encoded payload envelope has no body.");
+        if (key == null || key.Length == 0)
+            throw new InvalidOperationException("Missing encryption key for encrypted payload.");
+        var binding = PayloadBinding.Response(method);
+        bytes = Encryptor().Decrypt(bytes, key, AssociatedData(binding));
+        if (IsFramed(binding)) { _ = PayloadFrame.Extract(bytes, out _); }
+    }
+
+    /// <summary>
     /// Reads an envelope and opens it into <typeparamref name="T"/>, using the <c>type</c> member only to check that the
     /// writer meant the same type.
     /// </summary>

@@ -1,4 +1,5 @@
 using System.Security.Cryptography;
+using System.Text.Json;
 using Polhem.JsonRpc.Client;
 using Polhem.JsonRpc.Payload;
 using Polhem.JsonRpc.Payload.Client;
@@ -128,6 +129,44 @@ public class PayloadConnectorTests
 
         Assert.Contains(marker, SpecTarget.Updates);
         Assert.Equal([PayloadFormat.Encrypted], sent.Formats);
+    }
+
+    [Theory(DisplayName = "Payload connector: the non-generic InvokeAsync refuses a result that somebody on the way wrote instead of the server")]
+    [InlineData("true", typeof(InvalidPayloadException))]
+    [InlineData("""{"format": 0, "value": null}""", typeof(InvalidPayloadException))]
+    [InlineData("""{"format": 1, "value": "e30="}""", typeof(InvalidPayloadException))]
+    [InlineData("""{"format": 2, "value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}""", typeof(CryptographicException))]
+    public async Task InvokeAsync_VoidCallForgedResult_Throws(string forged, Type expected)
+    {
+        var payloadOptions = new PayloadOptions { RequireFrame = true };
+        var connector = new JsonRpcConnector(new ForgingTransport(DispatcherFixture.Element(forged)));
+        var rpc = new PayloadConnector(connector, new PayloadProcessor(payloadOptions), new PayloadConnectorOptions { KeyProvider = () => s_key });
+
+        var error = await Record.ExceptionAsync(() => rpc.InvokeAsync("Spec.Update", new UpdateRequest("forged"), CancellationToken.None));
+
+        Assert.IsAssignableFrom(expected, error);
+    }
+
+    [Fact(DisplayName = "Payload connector: the non-generic InvokeAsync refuses an encrypted result of another method")]
+    public async Task InvokeAsync_VoidCallResultOfOtherMethod_Throws()
+    {
+        var processor = new PayloadProcessor(new PayloadOptions { RequireFrame = true });
+        var other = processor.SealResponse("Spec.Delete", null, PayloadFormat.Encrypted, key: s_key).ToElement();
+        var rpc = new PayloadConnector(new JsonRpcConnector(new ForgingTransport(other)), processor,
+            new PayloadConnectorOptions { KeyProvider = () => s_key });
+
+        await Assert.ThrowsAnyAsync<CryptographicException>(() =>
+            rpc.InvokeAsync("Spec.Update", new UpdateRequest("moved"), CancellationToken.None));
+    }
+
+    // Answers every call with the same result and passes nothing on, as somebody on the way would.
+    private sealed class ForgingTransport(JsonElement result) : IJsonRpcTransport
+    {
+        public Task<JsonRpcResponse?> SendAsync(JsonRpcRequest request, CancellationToken cancellationToken = default) =>
+            Task.FromResult<JsonRpcResponse?>(JsonRpcResponse.Success(request.Id, result));
+
+        public Task<IReadOnlyList<JsonRpcResponse>> SendBatchAsync(IReadOnlyList<JsonRpcRequest> requests, CancellationToken cancellationToken = default) =>
+            throw new NotSupportedException();
     }
 
     private static (PayloadConnector Rpc, SentFormats Sent) Create(PayloadConnectorOptions options, ConnectorPolicy? policy = null)

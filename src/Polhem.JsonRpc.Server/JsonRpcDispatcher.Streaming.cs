@@ -39,12 +39,33 @@ public sealed partial class JsonRpcDispatcher
 
     // A streaming method runs only for a single request whose caller can receive its items. A notification has no
     // caller to receive them, so it is refused as well; the refusal is not answered, as no error of a notification is.
-    private static void ThrowIfCannotStream(JsonRpcRequestContext context, bool inBatch)
+    private void ThrowIfCannotStream(JsonRpcRequestContext context, bool inBatch)
     {
         if (context.Method!.ItemType is null) { return; }
         if (inBatch) { throw StreamingRefused(StreamingInBatchReason); }
         if (context.Stream is null || context.Request.IsNotification) { throw StreamingRefused(StreamingRequiredReason); }
+        if (_filterUnawareOfItems is { } filter)
+        {
+            // Answered as an internal error, so the caller learns nothing of the server's packages; the message is for
+            // the host's exception mapper and logs.
+            throw new InvalidOperationException(
+                $"{filter} cannot encrypt the items of a streamed call, and would send them unencrypted. Upgrade " +
+                $"{PayloadServerAssembly} together with Polhem.JsonRpc.Server.");
+        }
     }
+
+    // Polhem.JsonRpc.Payload.Server before 1.3 knows nothing of items: its filter seals the result of a streamed call and
+    // leaves every item as the method wrote it, so an encrypted call would stream in plain text (ADR-005, decision 7).
+    // The package ranges let it run under a later server, so the dispatcher refuses streaming methods while it is a filter.
+    private const string PayloadServerAssembly = "Polhem.JsonRpc.Payload.Server";
+    private static readonly Version s_itemsSealedSince = new(1, 3);
+
+    internal static string? FindFilterUnawareOfItems(IEnumerable<IJsonRpcFilter> filters) => filters
+        .Select(filter => filter.GetType().Assembly.GetName())
+        .Where(name => string.Equals(name.Name, PayloadServerAssembly, StringComparison.Ordinal)
+            && name.Version is { } version && version < s_itemsSealedSince)
+        .Select(name => $"{name.Name} {name.Version}")
+        .FirstOrDefault();
 
     private static JsonRpcErrorException StreamingRefused(string reason)
     {
