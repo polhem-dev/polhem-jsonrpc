@@ -1,9 +1,9 @@
 # Polhem.JsonRpc.Payload
 
 An optional payload envelope for Polhem.JsonRpc: the `params` of a request and the `result` of a response travel as
-plain JSON, as an encoded body (a codec, then gzip), or as an encrypted one (AES-256-CBC with HMAC-SHA256), with an
-optional frame that guards against replay. It is the wire format of the Polhem framework; its TypeScript client reads
-the envelope, the `json` codec and the encryption, but not yet the frame.
+plain JSON, as an encoded body (a codec, then gzip for a body of 256 bytes or more), or as an encrypted one
+(AES-256-CBC with HMAC-SHA256), with an optional frame that guards against replay. It is the wire format of the Polhem
+framework; its TypeScript client reads the envelope, the `json` codec and the encryption, but not yet the frame.
 It supports trimming and Native AOT, so it runs on iOS, Android and WebAssembly.
 
 ```csharp

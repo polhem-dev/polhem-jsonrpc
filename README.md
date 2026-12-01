@@ -36,6 +36,12 @@ A server application references `Polhem.JsonRpc.AspNetCore` (or `Polhem.JsonRpc.
 ASP.NET Core). A client application references `Polhem.JsonRpc.Client` only. An application that encrypts its payloads
 adds `Polhem.JsonRpc.Payload.Client` on the client and `Polhem.JsonRpc.Payload.Server` on the server.
 
+Upgrade every Polhem.JsonRpc package of an application together, to the same version. Each package accepts any later
+version of the packages it depends on, so a package upgraded alone can run beside older ones: `Polhem.JsonRpc.Server`
+1.3.0 under a `Polhem.JsonRpc.Payload.Server` from before 1.3.0, for instance, sends the items of an encrypted
+streaming method unencrypted. Before upgrading only the client or only the server, read the entries of the
+[CHANGELOG](CHANGELOG.md) marked **Breaking**.
+
 The packages do not depend on the [Polhem framework](https://github.com/polhem-dev/polhem). Polhem uses them for its
 API, with the payload packages for its encryption and compression and its own filters for authorization.
 
@@ -207,8 +213,8 @@ using var http = new HttpClient(new ApiKeyHandler(apiKey) { InnerHandler = new H
 HTTPS protects the connection. When parameters and results must also be protected end to end, or a call must not be
 replayable, add the optional payload packages: `Polhem.JsonRpc.Payload.Server` on the server and
 `Polhem.JsonRpc.Payload.Client` on the client. They carry `params` and `result` in an envelope that is plain JSON, encoded
-(a codec, then gzip) or encrypted (AES-256-CBC with HMAC-SHA256), with an optional frame that rejects a repeated
-sequence number.
+(a codec, then gzip for a body of 256 bytes or more) or encrypted (AES-256-CBC with HMAC-SHA256), with an optional
+frame that rejects a repeated sequence number.
 
 ```csharp
 // Server: the application supplies the key and the replay rules.

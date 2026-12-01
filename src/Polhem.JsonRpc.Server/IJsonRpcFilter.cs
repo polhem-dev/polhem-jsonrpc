@@ -7,6 +7,14 @@ namespace Polhem.JsonRpc.Server;
 /// A filter can reject a call by throwing <see cref="JsonRpcErrorException"/>, rewrite
 /// <see cref="JsonRpcRequest.Params"/> before calling <c>next</c> (for example to decrypt it), and rewrite
 /// <see cref="JsonRpcRequestContext.Result"/> after <c>next</c> returns (for example to encrypt it).
+/// <para>
+/// The items of a streaming method do not pass through <see cref="JsonRpcRequestContext.Result"/>, which holds only the
+/// result that ends the stream. A filter that transforms results transforms the items too, by setting
+/// <see cref="JsonRpcRequestContext.StreamItemSerializer"/> before calling <c>next</c>, or refuses a call whose method
+/// streams (<see cref="JsonRpcMethod.ItemType"/>); otherwise the items go out as the method wrote them. A filter placed
+/// after one that sets <see cref="JsonRpcRequestContext.StreamItemSerializer"/>, such as <c>PayloadFilter</c> in
+/// <c>Polhem.JsonRpc.Payload.Server</c>, wraps the function it finds rather than replacing it.
+/// </para>
 /// </remarks>
 public interface IJsonRpcFilter
 {
