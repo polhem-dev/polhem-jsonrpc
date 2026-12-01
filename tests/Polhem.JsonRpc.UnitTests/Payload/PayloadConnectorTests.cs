@@ -144,7 +144,7 @@ public class PayloadConnectorTests
 
         var error = await Record.ExceptionAsync(() => rpc.InvokeAsync("Spec.Update", new UpdateRequest("forged"), CancellationToken.None));
 
-        Assert.IsAssignableFrom(expected, error);
+        Assert.IsType(expected, error, exactMatch: false);
     }
 
     [Fact(DisplayName = "Payload connector: the non-generic InvokeAsync refuses an encrypted result of another method")]
