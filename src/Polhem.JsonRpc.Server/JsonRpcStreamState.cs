@@ -15,6 +15,10 @@ internal sealed class JsonRpcStreamState : IDisposable
     private readonly IJsonRpcStreamSink _sink;
     private readonly JsonRpcId _id;
     private readonly CancellationTokenSource _cancellation;
+    private readonly CancellationToken _token;
+    // NOTE: never disposed. A writer the method left running may still hold the gate, or wait for it, when the call
+    // ends; disposing it then would replace the InvalidOperationException that writer is owed with an
+    // ObjectDisposedException. A SemaphoreSlim whose AvailableWaitHandle is never read holds nothing to dispose.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile bool _completed;
 
@@ -23,12 +27,15 @@ internal sealed class JsonRpcStreamState : IDisposable
         _id = id;
         _sink = sink;
         _cancellation = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        // Read once here: the source is disposed when the call ends, and reading its token afterwards would throw.
+        _token = _cancellation.Token;
     }
 
     /// <summary>
-    /// Gets the token of the call: cancelled when the caller's token is, or when the sink fails.
+    /// Gets the token of the call: cancelled when the caller's token is, or when the sink fails. It can still be read
+    /// after the call has ended.
     /// </summary>
-    public CancellationToken Token => _cancellation.Token;
+    public CancellationToken Token => _token;
 
     /// <summary>
     /// Gets the exception the sink threw, or <c>null</c>. Once it is set the call is cancelled, and the dispatcher
@@ -96,11 +103,7 @@ internal sealed class JsonRpcStreamState : IDisposable
         _gate.Release();
     }
 
-    public void Dispose()
-    {
-        _cancellation.Dispose();
-        _gate.Dispose();
-    }
+    public void Dispose() => _cancellation.Dispose();
 
     private void ThrowIfCompleted()
     {

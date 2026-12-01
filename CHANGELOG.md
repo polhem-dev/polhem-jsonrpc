@@ -19,6 +19,9 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 - The event stream reader skips a byte order mark that arrives over more than one read. It skipped one only when the
   first read held all three bytes, and otherwise dropped the first event.
+- A write that a streaming method left running when it returned could throw `ObjectDisposedException` instead of the
+  documented `InvalidOperationException`, and reading `IJsonRpcStream<T>.CancellationToken` after the method had
+  returned threw `ObjectDisposedException`. Both now behave as documented.
 
 ## [1.3.0] - 2026-11-28
 

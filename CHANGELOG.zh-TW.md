@@ -18,6 +18,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 - event stream 的讀取端可以跳過分成多次讀到的 byte order mark。原本只在第一次讀取就包含完整三個 bytes 時才跳過，
   否則會丟掉第一個事件。
+- 串流方法返回時仍在執行的寫入，可能擲出 `ObjectDisposedException`，而不是文件寫的 `InvalidOperationException`；
+  方法返回後讀取 `IJsonRpcStream<T>.CancellationToken` 也會擲 `ObjectDisposedException`。兩者現在都與文件一致。
 
 ## [1.3.0] - 2026-11-28
 

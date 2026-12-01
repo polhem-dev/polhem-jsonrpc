@@ -131,6 +131,122 @@ public partial class DispatcherTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await StreamTarget.Kept[tag].WriteAsync(new KeepItem(0)));
     }
 
+    [Fact(DisplayName = "A writer still running when the method returns gets InvalidOperationException, whatever point of a write the end of the call meets")]
+    public async Task WriteAsync_RacingMethodReturn_ThrowsInvalidOperation()
+    {
+        var transport = new InProcessTransport(DispatcherFixture.Create());
+
+        // The end of the call meets the writer at a different point of a write each time; enough runs reach the ones
+        // between taking the writer and letting it go.
+        for (var run = 0; run < 50; run++)
+        {
+            var tag = NewTag();
+            await transport.SendStreamingAsync(StreamRequest("Stream.Racing", $$"""{"tag": "{{tag}}"}"""), (_, _) => ValueTask.CompletedTask);
+
+            await Assert.ThrowsAsync<InvalidOperationException>(() => StreamTarget.Writers[tag]).WaitAsync(TimeSpan.FromSeconds(10));
+        }
+    }
+
+    [Fact(DisplayName = "The token of a streaming call can still be read after the method has returned")]
+    public async Task CancellationToken_AfterMethodReturned_CanBeRead()
+    {
+        var transport = new InProcessTransport(DispatcherFixture.Create());
+        var tag = NewTag();
+        await transport.SendStreamingAsync(StreamRequest("Stream.Keep", $$"""{"tag": "{{tag}}"}"""), (_, _) => ValueTask.CompletedTask);
+
+        var error = Record.Exception(() => StreamTarget.Kept[tag].CancellationToken.IsCancellationRequested);
+
+        Assert.Null(error);
+    }
+
+    [Fact(DisplayName = "The response waits for a write the method did not await, so it comes after that item")]
+    public async Task DispatchStreamingAsync_UnawaitedWrite_ResponseWaitsForIt()
+    {
+        var tag = NewTag();
+        var sink = new BlockingSink();
+        StreamTarget.InSink[tag] = sink.Entered;
+
+        var call = DispatcherFixture.Create().DispatchStreamingAsync(
+            StreamRequest("Stream.Unawaited", $$"""{"tag": "{{tag}}"}"""), DispatcherFixture.Http(), sink);
+        await sink.Entered.Task.WaitAsync(TimeSpan.FromSeconds(10));
+        // The method returns as soon as the write is in the sink; the call must still wait for the write.
+        await Task.Delay(100);
+
+        Assert.False(call.IsCompleted);
+        sink.Release.SetResult();
+        var response = await call.WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.True(response!.IsSuccess);
+        Assert.Equal(["rpc.item"], sink.Written);
+    }
+
+    [Fact(DisplayName = "Items are serialized inside the writer's turn, so an item serializer that numbers them numbers them in the order they are sent")]
+    public async Task SendStreamingAsync_ConcurrentWrites_NumberedInSendOrder()
+    {
+        var transport = new InProcessTransport(DispatcherFixture.Create(o => o.Filters.Add(new NumberingFilter())));
+        var received = new List<int>();
+
+        var response = await transport.SendStreamingAsync(
+            StreamRequest("Stream.Parallel", """{"writers": 8, "itemsEach": 50}"""),
+            async (notification, _) =>
+            {
+                await Task.Yield();
+                received.Add(notification.Params!.Value.GetProperty("value").GetInt32());
+            });
+
+        Assert.True(response.IsSuccess);
+        Assert.Equal(Enumerable.Range(0, 400), received);
+    }
+
+    [Fact(DisplayName = "A failed write that reaches the method only as the cancellation of its token still ends the call with the callback's exception")]
+    public async Task SendStreamingAsync_CallbackThrowsWhileMethodWaitsOnToken_PropagatesCallbackException()
+    {
+        var transport = new InProcessTransport(DispatcherFixture.Create());
+
+        var thrown = await Assert.ThrowsAsync<FormatException>(() => transport.SendStreamingAsync(
+            StreamRequest("Stream.Detached", $$"""{"tag": "{{NewTag()}}"}"""),
+            (_, _) => throw new FormatException("The reader cannot use the item."))).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.Equal("The reader cannot use the item.", thrown.Message);
+    }
+
+    [Theory(DisplayName = "The object of a streaming call is released whether the call succeeds, the callback throws or the caller cancels")]
+    [InlineData("success")]
+    [InlineData("callback-throws")]
+    [InlineData("caller-cancels")]
+    public async Task SendStreamingAsync_Object_IsReleased(string outcome)
+    {
+        var factory = new ReleaseRecordingFactory();
+        var transport = new InProcessTransport(DispatcherFixture.Create(o => o.ObjectFactory = factory));
+        using var cancellation = new CancellationTokenSource();
+        var tag = NewTag();
+
+        var call = outcome switch
+        {
+            "success" => transport.SendStreamingAsync(
+                StreamRequest("Stream.Count", $$"""{"count": 2, "tag": "{{tag}}"}"""), (_, _) => ValueTask.CompletedTask),
+            "callback-throws" => transport.SendStreamingAsync(
+                StreamRequest("Stream.Count", $$"""{"count": 2, "tag": "{{tag}}"}"""), (_, _) => throw new FormatException("rejected")),
+            _ => transport.SendStreamingAsync(
+                StreamRequest("Stream.Wait", $$"""{"tag": "{{tag}}"}"""), async (_, _) => await cancellation.CancelAsync(), cancellation.Token),
+        };
+        await Record.ExceptionAsync(() => call.WaitAsync(TimeSpan.FromSeconds(10)));
+
+        Assert.True(call.IsCompleted);
+        Assert.Equal([typeof(StreamTarget)], factory.Released);
+    }
+
+    [Fact(DisplayName = "A streaming call refused because the caller cannot read a stream is refused before any filter runs")]
+    public async Task DispatchAsync_StreamingMethodWithoutStream_RunsNoFilter()
+    {
+        var seen = new List<Type?>();
+        var dispatcher = DispatcherFixture.Create(o => o.Filters.Add(new ItemTypeRecordingFilter(seen)));
+
+        var response = await CallAsync(dispatcher, "Stream.Count", $$"""{"count": 1, "tag": "{{NewTag()}}"}""");
+
+        Assert.Equal("streaming-required", Reason(response));
+        Assert.Empty(seen);
+    }
+
     [Fact(DisplayName = "A method that does not stream is answered as usual over the streaming API, with no items")]
     public async Task SendStreamingAsync_OrdinaryMethod_ReturnsResponseWithoutItems()
     {
@@ -327,6 +443,8 @@ public partial class DispatcherTests
     [Theory(DisplayName = "Under the naming convention a streaming method needs an item type named {Action}Item, and a second parameter that is not a stream writer is never resolved")]
     [InlineData("Stream.Misnamed")]
     [InlineData("Stream.Pair")]
+    [InlineData("Stream.ListPair")]
+    [InlineData("Stream.EnumerablePair")]
     public async Task DispatchStreamingAsync_WrongSecondParameter_ReturnsMethodNotFound(string method)
     {
         var response = await DispatcherFixture.Create().DispatchStreamingAsync(
@@ -344,9 +462,12 @@ public partial class DispatcherTests
             StreamRequest("Stream.Misnamed", """{"text": "x"}"""), DispatcherFixture.Http(), new RecordingSink());
         var pair = await dispatcher.DispatchStreamingAsync(
             StreamRequest("Stream.Pair", """{"minuend": 1, "subtrahend": 1}"""), DispatcherFixture.Http(), new RecordingSink());
+        var listPair = await dispatcher.DispatchStreamingAsync(
+            StreamRequest("Stream.ListPair", """{"text": "x"}"""), DispatcherFixture.Http(), new RecordingSink());
 
         Assert.True(misnamed!.IsSuccess);
         Assert.Equal(JsonRpcErrorCodes.MethodNotFound, pair!.Error!.Code);
+        Assert.Equal(JsonRpcErrorCodes.MethodNotFound, listPair!.Error!.Code);
     }
 
     [Theory(DisplayName = "The ProgId rpc is reserved by JSON-RPC 2.0: it is answered with -32601 before the object factory is asked")]
@@ -389,6 +510,52 @@ public partial class DispatcherTests
         public ValueTask WriteAsync(JsonRpcRequest notification, CancellationToken cancellationToken)
         {
             Log.Add(notification.Method);
+            return ValueTask.CompletedTask;
+        }
+    }
+
+    // Holds the first write until the test releases it.
+    private sealed class BlockingSink : IJsonRpcStreamSink
+    {
+        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public List<string> Written { get; } = [];
+
+        public ValueTask StartAsync(CancellationToken cancellationToken) => ValueTask.CompletedTask;
+
+        public async ValueTask WriteAsync(JsonRpcRequest notification, CancellationToken cancellationToken)
+        {
+            Entered.TrySetResult();
+            await Release.Task.WaitAsync(TimeSpan.FromSeconds(10), cancellationToken);
+            Written.Add(notification.Method);
+        }
+    }
+
+    // Numbers each item as it is serialized, as the payload filter's sealer does.
+    private sealed class NumberingFilter : IJsonRpcFilter
+    {
+        public ValueTask InvokeAsync(JsonRpcRequestContext context, JsonRpcFilterDelegate next)
+        {
+            // Not thread-safe, as the sealer is not: the dispatcher calls it for one item at a time.
+            var number = 0;
+            context.StreamItemSerializer = _ => JsonSerializer.SerializeToElement(number++);
+            return next(context);
+        }
+    }
+
+    private sealed class ReleaseRecordingFactory : IJsonRpcObjectFactory
+    {
+        private readonly TestObjectFactory _inner = new();
+
+        public List<Type> Released { get; } = [];
+
+        public object? CreateObject(string progId, JsonRpcRequestContext context) => _inner.CreateObject(progId, context);
+
+        public ValueTask ReleaseObjectAsync(object instance, JsonRpcRequestContext context)
+        {
+            Released.Add(instance.GetType());
             return ValueTask.CompletedTask;
         }
     }

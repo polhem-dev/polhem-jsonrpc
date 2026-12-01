@@ -396,8 +396,10 @@ public sealed class HttpStreamingTests
         await using var host = await StreamingHost.StartAsync();
         const string Tag = "http-callback-throws";
 
+        // Bounded, so that a call whose item never reaches the callback fails the test instead of hanging the run.
         await Assert.ThrowsAsync<FormatException>(() => Connector(host.Client).InvokeStreamingAsync<WaitItem, WaitResponse>(
-            "Stream.Wait", new WaitRequest(Tag), (_, _) => throw new FormatException("rejected by the caller")));
+            "Stream.Wait", new WaitRequest(Tag), (_, _) => throw new FormatException("rejected by the caller")))
+            .WaitAsync(TimeSpan.FromSeconds(30));
 
         Assert.True(await EventuallyAsync(() => StreamTarget.SawCancellation.ContainsKey(Tag)));
     }
@@ -408,10 +410,39 @@ public sealed class HttpStreamingTests
         await using var host = await StreamingHost.StartKestrelAsync();
         const string Tag = "http-caller-cancels";
         using var cancellation = new CancellationTokenSource();
+        var reached = false;
 
+        // Bounded, so that a call whose item never reaches the callback fails the test instead of hanging the run.
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Connector(host.Client).InvokeStreamingAsync<WaitItem, WaitResponse>(
-            "Stream.Wait", new WaitRequest(Tag), async (_, _) => await cancellation.CancelAsync(), cancellation.Token));
+            "Stream.Wait", new WaitRequest(Tag), async (_, _) =>
+            {
+                reached = true;
+                await cancellation.CancelAsync();
+            }, cancellation.Token))
+            .WaitAsync(TimeSpan.FromSeconds(30));
 
+        Assert.True(reached);
         Assert.True(await EventuallyAsync(() => StreamTarget.SawCancellation.ContainsKey(Tag)));
+    }
+
+    [Fact(DisplayName = "Client over Kestrel: the headers of a stream arrive when the method starts, before its first item")]
+    public async Task Post_StreamingMethod_SendsHeadersBeforeFirstItem()
+    {
+        await using var host = await StreamingHost.StartKestrelAsync();
+        const string Tag = "http-late-headers";
+        var received = StreamTarget.Received.GetOrAdd(Tag, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        using var message = new HttpRequestMessage(HttpMethod.Post, s_endpoint)
+        {
+            Content = new StringContent(Call("Stream.Late", $$"""{"tag":"{{Tag}}"}"""), Encoding.UTF8, "application/json"),
+        };
+        message.Headers.TryAddWithoutValidation("Accept", Both);
+
+        // The method writes nothing until the headers are here, so they can only arrive before its first item.
+        using var response = await host.Client.SendAsync(message, HttpCompletionOption.ResponseHeadersRead).WaitAsync(TimeSpan.FromSeconds(5));
+        received.SetResult();
+
+        Assert.Equal(EventStream, response.Content.Headers.ContentType!.MediaType);
+        var events = Events(await response.Content.ReadAsStringAsync().WaitAsync(TimeSpan.FromSeconds(10)));
+        Assert.Equal(2, events.Count);
     }
 }
