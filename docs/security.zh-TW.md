@@ -48,7 +48,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 | 每則訊息都由 `RandomNumberGenerator` 產生新的隨機 IV。 | `AesCbcHmacPayloadEncryptor` |
 | 切片之前先檢查長度欄位，截斷的訊息會被拒絕，而不是越界讀取。 | `AesCbcHmacPayloadEncryptor`、`PayloadFrame` |
 | HMAC 涵蓋 method 名稱與方向（請求或回應）。截獲的呼叫無法改送到別的方法，回應也無法當成請求送回。 | ADR-003 決策 1、2 |
-| 結果以請求的格式回應，`null` 結果也一樣。以 `UnwrapResult` 或 `UnwrapResult<T>`（或傳入請求格式的 `OpenResult`）讀取結果的用戶端，會拒絕其他格式的結果，所以加密的呼叫無法被回以 plain 結果。舊的 `Unwrap` 方法不做這項檢查。 | ADR-003 決策 6 |
+| 結果以請求的格式回應，`null` 結果也一樣。以 `UnwrapResult` 或 `UnwrapResult<T>` 讀取結果、或以 `VerifyResult` 檢查不讀取的結果（或傳入請求格式的 `OpenResult`）的用戶端，會拒絕其他格式的結果，所以加密的呼叫無法被回以 plain 結果。舊的 `Unwrap` 方法不做這項檢查。 | ADR-003 決策 6 |
 | 方法可以要求最低格式，較低的格式在索取金鑰之前就被拒絕。 | `IPayloadServerPolicy.GetMinimumFormat` |
 | 信封中 `format`、`value`、`type` 或 `codec` 出現兩次時一律拒絕（`-32602`，應用程式的 `ExceptionMapper` 另行對應時除外），所以在開啟 payload 之前讀取格式的程式碼，看到的就是實際開啟時的格式。 | `PayloadEnvelope.Read`、`PayloadEnvelope.ReadFormat` |
 | 不加密的 `NoPayloadEncryptor` 會被拒絕，除非為了開發而允許。 | `PayloadOptions.AllowNoEncryption` |

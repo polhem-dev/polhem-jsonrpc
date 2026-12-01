@@ -113,6 +113,7 @@ public sealed class PayloadConnector
     /// </exception>
     /// <exception cref="InvalidPayloadException">The result is not an envelope, or not in the format of the call.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">An encrypted result fails authentication.</exception>
+    /// <exception cref="ReplayRejectedException">Frames are required and the result's frame is missing or of another version.</exception>
     public Task InvokeAsync(string method, object? parameters, CancellationToken cancellationToken)
         => InvokeAsync(method, parameters, _format, cancellationToken);
 
@@ -131,10 +132,11 @@ public sealed class PayloadConnector
     /// </exception>
     /// <exception cref="InvalidPayloadException">The result is not an envelope, or not in the format of the call.</exception>
     /// <exception cref="System.Security.Cryptography.CryptographicException">An encrypted result fails authentication.</exception>
+    /// <exception cref="ReplayRejectedException">Frames are required and the result's frame is missing or of another version.</exception>
     /// <remarks>
     /// The result is checked with <see cref="PayloadProcessor.VerifyResult"/> but not opened, so a method that does
-    /// return a value needs no registered result type here. The check is what tells an encrypted call that ran from an
-    /// answer written by somebody on the way.
+    /// return a value needs no registered result type here. For an encrypted call, the check tells the server's answer
+    /// from one written without the key; an earlier result of the same method is not told apart (ADR-003, decision 5).
     /// </remarks>
     public async Task InvokeAsync(string method, object? parameters, PayloadFormat format, CancellationToken cancellationToken)
     {

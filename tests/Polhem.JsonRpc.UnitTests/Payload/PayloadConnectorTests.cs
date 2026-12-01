@@ -159,6 +159,17 @@ public class PayloadConnectorTests
             rpc.InvokeAsync("Spec.Update", new UpdateRequest("moved"), CancellationToken.None));
     }
 
+    [Fact(DisplayName = "Payload connector: the non-generic InvokeAsync refuses an encrypted result without a frame when frames are required")]
+    public async Task InvokeAsync_VoidCallResultWithoutFrame_ThrowsReplayRejected()
+    {
+        var unframed = new PayloadProcessor(new PayloadOptions { RequireFrame = false })
+            .SealResponse("Spec.Update", null, PayloadFormat.Encrypted, key: s_key).ToElement();
+        var rpc = new PayloadConnector(new JsonRpcConnector(new ForgingTransport(unframed)),
+            new PayloadProcessor(new PayloadOptions { RequireFrame = true }), new PayloadConnectorOptions { KeyProvider = () => s_key });
+
+        await Assert.ThrowsAsync<ReplayRejectedException>(() => rpc.InvokeAsync("Spec.Update", new UpdateRequest("unframed"), CancellationToken.None));
+    }
+
     // Answers every call with the same result and passes nothing on, as somebody on the way would.
     private sealed class ForgingTransport(JsonElement result) : IJsonRpcTransport
     {

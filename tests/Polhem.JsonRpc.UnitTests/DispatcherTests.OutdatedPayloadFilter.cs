@@ -48,6 +48,71 @@ public partial class DispatcherTests
         Assert.Equal(2, ordinary!.Result!.Value.GetProperty("difference").GetInt32());
     }
 
+    private static JsonRpcDispatcher DispatcherWithLoadedPackage(Func<string?> findOutdatedPayloadServer, Action<JsonRpcServerOptions>? configure = null)
+    {
+        var options = new JsonRpcServerOptions { ObjectFactory = new TestObjectFactory() };
+        configure?.Invoke(options);
+        return new JsonRpcDispatcher(options, options.ObjectFactory, () => [], findOutdatedPayloadServer);
+    }
+
+    [Fact(DisplayName = "While Polhem.JsonRpc.Payload.Server before 1.3 is loaded, a streaming method is refused before any filter runs, even when a host's own filter wraps the payload filter")]
+    public async Task DispatchStreamingAsync_PayloadServerBefore13Loaded_RefusesStreamingMethod()
+    {
+        var seen = new List<Type?>();
+        var dispatcher = DispatcherWithLoadedPackage(() => "Polhem.JsonRpc.Payload.Server 1.2.0.0",
+            o => o.Filters.Add(new ItemTypeRecordingFilter(seen)));
+        var tag = NewTag();
+        var sink = new RecordingSink();
+
+        var streamed = await dispatcher.DispatchStreamingAsync(
+            StreamRequest("Stream.Count", $$"""{"count": 1, "tag": "{{tag}}"}"""), DispatcherFixture.Http(), sink);
+        // Refused before any filter, so a payload filter never decrypts a call that will not run.
+        Assert.Empty(seen);
+        var ordinary = await dispatcher.DispatchStreamingAsync(
+            StreamRequest("Stream.Subtract", """{"minuend": 5, "subtrahend": 3}"""), DispatcherFixture.Http(), new RecordingSink());
+
+        Assert.Equal(JsonRpcErrorCodes.InternalError, streamed!.Error!.Code);
+        Assert.DoesNotContain(tag, StreamTarget.Ran);
+        Assert.Empty(sink.Log);
+        Assert.Equal(2, ordinary!.Result!.Value.GetProperty("difference").GetInt32());
+    }
+
+    [Fact(DisplayName = "A Polhem.JsonRpc.Payload.Server before 1.3 that a filter loads during the call is caught before the streaming method runs")]
+    public async Task DispatchStreamingAsync_PayloadServerLoadedByFilter_RefusesBeforeMethodRuns()
+    {
+        var loaded = false;
+        var dispatcher = DispatcherWithLoadedPackage(
+            () => loaded ? "Polhem.JsonRpc.Payload.Server 1.2.0.0" : null,
+            o => o.Filters.Add(new LoadingFilter(() => loaded = true)));
+        var tag = NewTag();
+        var sink = new RecordingSink();
+
+        var response = await dispatcher.DispatchStreamingAsync(
+            StreamRequest("Stream.Count", $$"""{"count": 1, "tag": "{{tag}}"}"""), DispatcherFixture.Http(), sink);
+
+        Assert.Equal(JsonRpcErrorCodes.InternalError, response!.Error!.Code);
+        Assert.DoesNotContain(tag, StreamTarget.Ran);
+        Assert.Empty(sink.Log);
+    }
+
+    [Fact(DisplayName = "A dynamic assembly named Polhem.JsonRpc.Payload.Server is not taken for the package loaded in the process")]
+    public void Loaded_DynamicAssemblyOfPackageName_IsIgnored()
+    {
+        _ = PassThroughFilterFrom("Polhem.JsonRpc.Payload.Server", "1.2.0.0");
+
+        Assert.Null(OutdatedPayloadServer.Loaded);
+    }
+
+    // Stands for a filter of the host that loads the payload package when it first runs.
+    private sealed class LoadingFilter(Action load) : IJsonRpcFilter
+    {
+        public ValueTask InvokeAsync(JsonRpcRequestContext context, JsonRpcFilterDelegate next)
+        {
+            load();
+            return next(context);
+        }
+    }
+
     [Theory(DisplayName = "A filter of Polhem.JsonRpc.Payload.Server 1.3 or later, or of another assembly, leaves streaming methods alone")]
     [InlineData("Polhem.JsonRpc.Payload.Server", "1.3.0.0")]
     [InlineData("Polhem.JsonRpc.Payload.Server", "2.0.0.0")]

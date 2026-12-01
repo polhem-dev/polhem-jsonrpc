@@ -245,9 +245,11 @@ The API that carries this:
 
 > Amended (2026-12-02): the package ranges let `Polhem.JsonRpc.Payload.Server` 1.1 or 1.2 run under
 > `Polhem.JsonRpc.Server` 1.3. Its `PayloadFilter` sets no `StreamItemSerializer`, so every item of an encrypted call
-> went out unencrypted. The dispatcher now refuses streaming methods, with `-32603` and before they run, while a filter
-> from that package before 1.3 is in the pipeline; other methods are not affected
-> (`DispatchStreamingAsync_PayloadFilterBefore13_RefusesStreamingMethod`).
+> went out unencrypted. The dispatcher now refuses streaming methods, with `-32603` and before they run, while that
+> package before 1.3 is loaded in the process or its filter is in the pipeline; other methods are not affected. It
+> checks before the filters and again right before the method runs, by which time a host's filter that wraps the
+> payload filter has loaded the package (`DispatchStreamingAsync_PayloadFilterBefore13_RefusesStreamingMethod`,
+> `DispatchStreamingAsync_PayloadServerLoadedByFilter_RefusesBeforeMethodRuns`).
 
 Rejected identities for the stream:
 

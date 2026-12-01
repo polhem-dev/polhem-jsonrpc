@@ -35,6 +35,12 @@ ADR-002 expected this and left room for a ready-made connector on top of the sam
    names, through `PayloadOptions.TypeResolver`, as the untyped `UnwrapResult` does. The overloads that return nothing do
    not open the result, as `JsonRpcConnector` does not read it.
 
+   > Amended (2026-12-02): not opening the result left it unchecked, so somebody on the way could answer an encrypted
+   > call without passing it on. The overloads that return nothing now check it with `PayloadProcessor.VerifyResult`:
+   > the format of the call and, when encrypted, authentication for the method and the response direction, without
+   > reading the value or resolving its type
+   > (`PayloadConnectorTests.InvokeAsync_VoidCallForgedResult_Throws`).
+
 ## Consequences
 
 - An application that encrypts its calls references `Polhem.JsonRpc.Payload.Client` on the client instead of

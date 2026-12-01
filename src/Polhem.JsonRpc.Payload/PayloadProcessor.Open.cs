@@ -89,7 +89,8 @@ public sealed partial class PayloadProcessor
     /// <remarks>
     /// For a caller that does not use the result, so that its type need not be registered with
     /// <see cref="PayloadOptions.TypeResolver"/>. Only an encrypted result proves who wrote it; a plain or encoded one is
-    /// checked for its format alone.
+    /// checked for its format alone. As for every result, the binding covers the method and the direction, not the call:
+    /// an earlier result of the same method passes (ADR-003, decision 5).
     /// </remarks>
     /// <exception cref="ArgumentException">The method is <see langword="null"/> or empty.</exception>
     /// <exception cref="InvalidOperationException">
