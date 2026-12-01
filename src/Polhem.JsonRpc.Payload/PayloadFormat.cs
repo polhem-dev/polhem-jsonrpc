@@ -12,7 +12,10 @@ public enum PayloadFormat
     /// <summary>The value is ordinary JSON.</summary>
     Plain = 0,
 
-    /// <summary>The value is serialized by a codec, compressed and written as a Base64 string.</summary>
+    /// <summary>
+    /// The value is serialized by a codec, passed through <see cref="PayloadOptions.Compressor"/>, which by default leaves
+    /// a short body uncompressed, and written as a Base64 string.
+    /// </summary>
     Encoded = 1,
 
     /// <summary>The value is encoded as for <see cref="Encoded"/>, then encrypted.</summary>

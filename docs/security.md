@@ -28,7 +28,7 @@ The server registers nothing: it finds a method from its name, so what it refuse
 | Protection | Where |
 |------------|-------|
 | Only a public, non-generic instance method with exactly one parameter, or two when the second is an `IJsonRpcStream<T>`, can be an action. Static methods, property accessors and methods declared by `object` are not. | `JsonRpcMethod.IsResolvableAction` |
-| The ProgId `rpc` is never found, because the specification reserves method names that start with `rpc.`. | `JsonRpcMethodName`, ADR-005 decision 3 |
+| The ProgId `rpc` is never found, because the specification reserves method names that start with `rpc.`. | `JsonRpcDispatcher`, ADR-005 decision 3 |
 | A streaming method runs only for a single request whose caller reads a stream. A notification, a call inside a batch, and a call from a caller that cannot read a stream are refused before the method runs. | `JsonRpcDispatcher`, ADR-005 decision 2 |
 | A name that matches more than one candidate is ambiguous and answered as not found; the server does not pick one. | `JsonRpcDispatcher` |
 | By default a method is callable only when its types follow `{Action}Request` → `{Action}Response`, so a public helper that does not follow it is answered as if it did not exist. A policy that throws makes the method not callable. | `JsonRpcServerOptions.MethodPolicy` |
@@ -158,3 +158,9 @@ A streamed call keeps a connection open while the method writes, and the client 
 - **A stream can be ended with an error.** Error responses are not authenticated, so a network attacker can end a
   stream early with one. The client then sees a failed call, not a shorter success.
 - **Keep-alive comments are outside every payload.** An inserted comment only resets the client's idle timer.
+- **The length of each item of an encrypted stream is visible.** Each item is encrypted and sent on its own, so its
+  length shows, in steps of 16 bytes with the built-in AES-CBC encryptor; TLS shows the length of each event as well.
+  A stream of short pieces, such as a model writing a reply, can reveal the length of each piece. An application for
+  which this matters writes fewer, longer items, for instance by merging what the method produces over a short
+  interval. A body long enough to be compressed (`GzipPayloadCompressor.MinBytesToCompress`) is compressed before it
+  is encrypted, so its length also depends on how well its content compresses (ADR-005, Consequences).

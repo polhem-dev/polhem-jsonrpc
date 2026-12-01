@@ -130,6 +130,18 @@ public class PayloadConnectorTests
         Assert.Equal([PayloadFormat.Encrypted], sent.Formats);
     }
 
+    [Fact(DisplayName = "Payload connector: the key provider is the one the connector was constructed with; setting the option later changes nothing")]
+    public async Task InvokeAsync_KeyProviderChangedAfterConstruction_UsesOriginal()
+    {
+        var options = new PayloadConnectorOptions { KeyProvider = () => s_key };
+        var (rpc, _) = Create(options);
+        options.KeyProvider = () => RandomNumberGenerator.GetBytes(AesCbcHmacPayloadEncryptor.KeySize);
+
+        var result = await rpc.InvokeAsync<SubtractResponse>(Subtract, new SubtractRequest(3, 1));
+
+        Assert.Equal(2, result!.Difference);
+    }
+
     private static (PayloadConnector Rpc, SentFormats Sent) Create(PayloadConnectorOptions options, ConnectorPolicy? policy = null)
     {
         var payloadOptions = new PayloadOptions

@@ -3,7 +3,7 @@
 **English** | [繁體中文](CHANGELOG.zh-TW.md)
 
 Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
-[Semantic Versioning](https://semver.org/), with the exception stated under 1.1.0.
+[Semantic Versioning](https://semver.org/), except for the entries marked **Breaking**.
 
 ## [Unreleased]
 
@@ -31,6 +31,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 - Streamed responses (ADR-005). A method that takes an `IJsonRpcStream<{Action}Item>` as a second parameter sends
   items before its response, such as the text of an answer as it is written:
   - Each item reaches the caller as an `rpc.item` notification, and the response comes last.
+  - The method writes each item with `IJsonRpcStream<T>.WriteAsync`. `IJsonRpcStream<T>.CancellationToken` is
+    cancelled when the call is, for example when the client disconnects.
   - Over HTTP, a caller that sends `Accept: text/event-stream` gets server-sent events.
   - `JsonRpcConnector.InvokeStreamingAsync<TItem, TResult>` hands each item to a callback as it arrives.
   - `HttpTransport` and `InProcessTransport` implement the new `IJsonRpcStreamingTransport`.
@@ -43,9 +45,11 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 - Encrypted streams.
   - `PayloadConnector.InvokeStreamingAsync<TItem, TResult>` makes a streamed call with the payload envelope.
   - `PayloadFilter` seals each item in the format of the request.
-  - `PayloadProcessor.CreateStreamSealer` and `CreateStreamOpener` do the same for code that seals by hand.
-  - A filter learns whether the caller reads a stream from `JsonRpcRequestContext.AcceptsStream`, and can replace how
-    items are serialized with `JsonRpcRequestContext.StreamItemSerializer`.
+  - `PayloadProcessor.CreateStreamSealer` and `CreateStreamOpener` do the same for code that seals by hand. They
+    return a `PayloadStreamSealer` and a `PayloadStreamOpener`, which keep the count of one call in `Count`.
+  - A filter learns whether the caller reads a stream from `JsonRpcRequestContext.AcceptsStream`, and whether the
+    method streams from `JsonRpcMethod.ItemType`. It can replace how items are serialized with
+    `JsonRpcRequestContext.StreamItemSerializer`.
 
 ### Security
 
@@ -57,23 +61,34 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ### Changed
 
-- **Small payload bodies are written uncompressed.** `GzipPayloadCompressor` compresses an encoded or encrypted body only
-  from `MinBytesToCompress` bytes, 256 by default, because gzip makes a short body slower to write and read and often
-  larger. Readers since 1.1.0, the Polhem framework since 1.3.0, and polhem-connector-js already read such a body. A
-  deployment that still has an older reader (Polhem.JsonRpc 1.0.0, or the Polhem framework up to 1.2.x) fails on a short
-  encoded body; it passes a threshold of 0 to the new constructor `GzipPayloadCompressor(long, int)` on its writers.
-  ADR-002, decision 2, amended for 1.3.0.
-- **The ProgId `rpc` is no longer found.** JSON-RPC 2.0 reserves method names that start with `rpc.`, so a method
-  named `rpc.Something` is answered with `-32601 Method not found`. Before, an application could register a ProgId
-  named `rpc`.
-- **`HttpTransport` names `Accept: application/json` on ordinary calls.** An `Accept` header set in
+- **Breaking (wire format, older readers):** small payload bodies are written uncompressed. `GzipPayloadCompressor`
+  compresses an encoded or encrypted body from `MinBytesToCompress` bytes, 256 by default
+  (`GzipPayloadCompressor.DefaultMinBytesToCompress`), and a shorter one only when it starts with the gzip header, which
+  a reader would otherwise take for compressed, because gzip makes a short body slower to write and read and
+  often larger. Readers since 1.1.0, the Polhem framework since 1.3.0, and polhem-connector-js already read such a body.
+  A deployment that still has an older reader (Polhem.JsonRpc 1.0.0, or the Polhem framework up to 1.2.x) fails on a
+  short encoded body; it passes a threshold of 0 to the new constructor `GzipPayloadCompressor(long, int)` on its
+  writers. ADR-002, decision 2, amended for 1.3.0.
+- **Breaking:** the ProgId `rpc` is no longer found. JSON-RPC 2.0 reserves method names that start with `rpc.`,
+  so a method named `rpc.Something` is answered with `-32601 Method not found`. Before, an application could register
+  a ProgId named `rpc`.
+- **Behavior change:** `HttpTransport` names `Accept: application/json` on ordinary calls. An `Accept` header set in
   `HttpClient.DefaultRequestHeaders` no longer reaches them. Without this, an `Accept` that included
   `text/event-stream` made the server answer an encrypted ordinary call as a stream, which the call could not open.
   Set the header in a `DelegatingHandler` if a proxy needs another value.
-- **Method policies see streaming methods.** A method with two parameters was never resolved before, so no
-  `IJsonRpcMethodPolicy` saw one. A method whose second parameter is an `IJsonRpcStream<T>` is now resolved and passed to
-  the policy. `JsonRpcNamingConventionPolicy` accepts it when its item type is named `{Action}Item`. A policy that
-  decides without looking at the parameters admits it as well; no existing method takes such a parameter.
+- **Breaking (wire format, older clients):** upgrade the clients first, or together with the server, where a client's
+  `HttpClient` lists `text/event-stream` in `DefaultRequestHeaders.Accept`. A server from this version takes a call
+  whose `Accept` header includes `text/event-stream` as a streamed call, and seals its encrypted result as the end of a
+  stream, even for a method that does not stream (ADR-005, decision 7). `HttpTransport` before this version sends the
+  default `Accept` header on every call, so such a client fails every encrypted call it sends on its own and whose
+  result it opens (`PayloadConnector.InvokeAsync<T>`, or `UnwrapResult` by hand) against an upgraded server, with
+  `CryptographicException` ("HMAC validation failed"). Batches, which are answered with JSON, and calls whose result
+  is not read are not affected; nor are plain and encoded calls, nor a client from this version, which names `Accept`
+  on each request. A client that cannot be upgraded first removes `text/event-stream` from its default headers.
+- **Behavior change:** method policies see streaming methods. A method with two parameters was never resolved before,
+  so no `IJsonRpcMethodPolicy` saw one. A method whose second parameter is an `IJsonRpcStream<T>` is now resolved and
+  passed to the policy. `JsonRpcNamingConventionPolicy` accepts it when its item type is named `{Action}Item`. A policy
+  that decides without looking at the parameters admits it as well; no existing method takes such a parameter.
 - polhem-connector-js cannot call streaming methods until it implements ADR-005. Its other calls are unchanged.
 
 ## [1.2.0] - 2026-10-05
@@ -96,16 +111,16 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ### Changed
 
-- Under Native AOT, the `JsonRpcDispatcher` constructor throws `InvalidOperationException` saying that the server
-  package does not support Native AOT. Since 1.1.0 it threw `PlatformNotSupportedException` there, from the check for
-  code compiled against `Polhem.JsonRpc.Server` 1.0, which cannot list assembly references under Native AOT.
-  `Polhem.JsonRpc.Server` has never supported Native AOT (it is marked `RequiresDynamicCode`); 1.0 happened to run.
+- **Behavior change:** under Native AOT, the `JsonRpcDispatcher` constructor throws `InvalidOperationException` saying
+  that the server package does not support Native AOT. Since 1.1.0 it threw `PlatformNotSupportedException` there, from
+  the check for code compiled against `Polhem.JsonRpc.Server` 1.0, which cannot list assembly references under Native
+  AOT. `Polhem.JsonRpc.Server` has never supported Native AOT (it is marked `RequiresDynamicCode`); 1.0 happened to run.
 
 ## [1.1.1] - 2026-10-05
 
 ### Security
 
-- `JsonRpcServerOptions.AllowCodeCompiledAgainst10` has no effect and is marked obsolete: the `JsonRpcDispatcher`
+- **Breaking:** `JsonRpcServerOptions.AllowCodeCompiledAgainst10` has no effect and is marked obsolete: the `JsonRpcDispatcher`
   constructor throws while any assembly compiled against `Polhem.JsonRpc.Server` 1.0 is loaded, whatever the option
   says. In 1.1.0 the option let such code run, and the exception message advised setting it for code that "never reads
   the transport kind". Code compiled against 1.0 that reads or sets the kind takes HTTP and in-process calls for each

@@ -36,6 +36,18 @@ public class ClientTests
         Assert.Null(result.Unit);
     }
 
+    [Fact(DisplayName = "Client: a client built before the server's result gained a member still reads the result, and skips the member it does not know")]
+    public async Task InvokeAsync_OlderClientResultClass_SkipsUnknownMember()
+    {
+        // The server's SubtractResponse has gained `unit`; this client's SubtractResponse has only `difference`.
+        using var http = new HttpClient(new StubHandler(HttpStatusCode.OK, """{"jsonrpc": "2.0", "result": {"difference": 7, "unit": "kg"}, "id": 1}""")) { BaseAddress = new Uri("http://test/api") };
+        var connector = new JsonRpcConnector(new HttpTransport(http), new JsonRpcClientOptions { IdGenerator = () => 1 });
+
+        var result = await connector.InvokeAsync<SubtractResponse>("Spec.Subtract", new SubtractRequest(10, 3));
+
+        Assert.Equal(7, result!.Difference);
+    }
+
     [Fact(DisplayName = "Client: an error response is thrown as JsonRpcErrorException")]
     public async Task InvokeAsync_ErrorResponse_ThrowsJsonRpcErrorException()
     {

@@ -23,7 +23,7 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", new AddRequest 
   用戶端持有示範金鑰是範例的簡化：有了它就能推導出任何 client id 的金鑰。實際的用戶端只會從伺服器拿到自己 session 的金鑰，
   見 [PayloadQuickStart.Server](../PayloadQuickStart.Server/README.zh-TW.md) 的說明。
 - `PayloadConnector`（套件 `Polhem.JsonRpc.Payload.Client`）的呼叫方式與 `JsonRpcConnector` 相同。每次呼叫時它把參數序列化、
-  壓縮、加上 frame 並加密，對結果則反向處理。
+  夠長時加以壓縮、加上 frame 並加密，對結果則反向處理。
 - 方法名稱與方向都在 HMAC 的涵蓋範圍內，所以加密的請求不能改送給別的方法，結果也不能當成請求送回去。
 - `InvokeStreamingAsync<CountdownItem, CountdownResponse>` 以串流方式讀取 `Calculator.Countdown`。每個項目到達時就開啟，並比對
   這個請求與它在串流中的位置，所以項目被丟棄、重複、調換或從別的呼叫移入，都會無法開啟。
