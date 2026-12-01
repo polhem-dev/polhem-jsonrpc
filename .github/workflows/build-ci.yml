@@ -42,9 +42,10 @@ jobs:
         if: steps.changes.outputs.build == 'true'
         run: dotnet build Polhem.JsonRpc.slnx --configuration Release
 
+      # A test that hangs fails after five minutes and is named in the log, instead of holding the job until its timeout.
       - name: Test
         if: steps.changes.outputs.build == 'true'
-        run: dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build
+        run: dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
   # Native AOT: publishes the smoke test, which uses only the packages that promise AOT support (Polhem.JsonRpc,
   # Polhem.JsonRpc.Client, Polhem.JsonRpc.Payload and Polhem.JsonRpc.Payload.Client), with Native AOT and runs it. Every AOT warning is an error, so a change that breaks AOT compatibility fails here even when the
@@ -150,7 +151,7 @@ jobs:
 
       - name: Test with coverage
         if: steps.token.outputs.enabled == 'true'
-        run: dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build --collect "Code Coverage;Format=xml" --results-directory TestResults/sonar
+        run: dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build --collect "Code Coverage;Format=xml" --results-directory TestResults/sonar --blame-hang-timeout 5m --blame-hang-dump-type none
 
       - name: SonarScanner end
         if: steps.token.outputs.enabled == 'true'

@@ -31,6 +31,8 @@ public sealed partial class JsonRpcDispatcher
     private readonly ConcurrentDictionary<Type, Lazy<FrozenDictionary<string, MethodInfo>>> _actions = new();
     private readonly IJsonRpcParameterBinder _binder;
     private readonly IJsonRpcFilter[] _filters;
+    private readonly string? _filterUnawareOfItems;
+    private readonly Func<string?> _findOutdatedPayloadServer;
     private readonly JsonSerializerOptions _serializerOptions;
     private readonly Func<Exception, JsonRpcRequestContext, JsonRpcError?>? _exceptionMapper;
     private readonly bool _includeExceptionDetails;
@@ -74,15 +76,24 @@ public sealed partial class JsonRpcDispatcher
     {
     }
 
-    // The check of loaded assemblies is passed in so that tests can give the constructor a stale assembly without
-    // loading one, which would make every dispatcher of the test run refuse to start.
     [RequiresUnreferencedCode(ReflectionMessage)]
     [RequiresDynamicCode(ReflectionMessage)]
     internal JsonRpcDispatcher(JsonRpcServerOptions options, IJsonRpcObjectFactory objectFactory, Func<IReadOnlyList<string>> findStale)
+        : this(options, objectFactory, findStale, static () => OutdatedPayloadServer.Loaded)
+    {
+    }
+
+    // The checks of loaded assemblies are passed in so that tests can give the constructor a stale assembly, or an
+    // outdated payload package, without loading one, which would make every dispatcher of the test run refuse.
+    [RequiresUnreferencedCode(ReflectionMessage)]
+    [RequiresDynamicCode(ReflectionMessage)]
+    internal JsonRpcDispatcher(JsonRpcServerOptions options, IJsonRpcObjectFactory objectFactory, Func<IReadOnlyList<string>> findStale,
+        Func<string?> findOutdatedPayloadServer)
     {
         ArgumentNullException.ThrowIfNull(options);
         ArgumentNullException.ThrowIfNull(objectFactory);
         ArgumentNullException.ThrowIfNull(findStale);
+        ArgumentNullException.ThrowIfNull(findOutdatedPayloadServer);
         CompiledVersionGuard.ThrowIfAny(findStale());
         var serializerOptions = options.SerializerOptions ?? throw new ArgumentException("SerializerOptions is required.", nameof(options));
 
@@ -94,6 +105,8 @@ public sealed partial class JsonRpcDispatcher
         _policy = options.MethodPolicy ?? throw new ArgumentException("MethodPolicy is required.", nameof(options));
         _binder = options.ParameterBinder ?? new DefaultParameterBinder(_serializerOptions);
         _filters = [.. options.Filters];
+        _filterUnawareOfItems = OutdatedPayloadServer.FindIn(_filters);
+        _findOutdatedPayloadServer = findOutdatedPayloadServer;
         _exceptionMapper = options.ExceptionMapper;
         _includeExceptionDetails = options.IncludeExceptionDetails;
         _maxBatchSize = options.MaxBatchSize;

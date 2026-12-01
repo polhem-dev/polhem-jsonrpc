@@ -33,6 +33,11 @@
 用戶端應用程式只引用 `Polhem.JsonRpc.Client`。要加密 payload 的應用程式，用戶端加上 `Polhem.JsonRpc.Payload.Client`，
 伺服器加上 `Polhem.JsonRpc.Payload.Server`。
 
+應用程式的所有 Polhem.JsonRpc 套件請一起升級到同一版。每個套件都接受它所依賴套件的任何更新版本，所以單獨升級一個套件時，
+它可能與較舊的套件一起執行：例如 `Polhem.JsonRpc.Server` 1.3.0 搭配 1.3.0 以前的 `Polhem.JsonRpc.Payload.Server`，
+加密串流方法的項目會以未加密的形式送出。只升級用戶端或只升級伺服器之前，請先看 [CHANGELOG](CHANGELOG.zh-TW.md)
+中標為**破壞性變更**的條目。
+
 這些套件不依賴 [Polhem 框架](https://github.com/polhem-dev/polhem)。Polhem 用它們實作自己的 API，
 以 payload 套件處理加密與壓縮，並以自己的 filter 處理授權。
 
@@ -176,8 +181,13 @@ public sealed class ApiKeyFilter(string expectedKey) : IJsonRpcFilter
 builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilter(apiKey)));
 ```
 
+串流方法的項目不會經過 `context.Result`。會改寫結果的 filter，也要透過 `context.StreamItemSerializer` 改寫項目，
+否則就拒絕串流方法。使用 `UsePayload` 時，請把它排在 payload filter 之後，並包住它找到的函式：payload filter 會取代
+排在它前面的 filter 設的函式，而取代 payload filter 的函式，會讓加密呼叫的項目以明文送出。詳見 `IJsonRpcFilter`。
+
 用戶端的 HTTP header 屬於 `HttpClient` 的事，用 `DelegatingHandler` 加上。要在每次呼叫改寫參數與結果，
-就在 `JsonRpcClientOptions.Interceptors` 加一個 `IJsonRpcClientInterceptor`。
+就在 `JsonRpcClientOptions.Interceptors` 加一個 `IJsonRpcClientInterceptor`。串流呼叫的項目只會交給
+`InvokeStreamingAsync` 的 callback，不會經過 interceptor。
 
 ```csharp
 public sealed class ApiKeyHandler(string key) : DelegatingHandler
@@ -196,7 +206,7 @@ using var http = new HttpClient(new ApiKeyHandler(apiKey) { InnerHandler = new H
 
 HTTPS 保護的是連線。若參數與結果還需要端對端保護，或呼叫不得被重放，就加上選用的 payload 套件：伺服器用
 `Polhem.JsonRpc.Payload.Server`，用戶端用 `Polhem.JsonRpc.Payload.Client`。它們把 `params` 與 `result` 放進外殼，外殼可以是一般 JSON、
-編碼（codec 加 gzip）或加密（AES-256-CBC 加 HMAC-SHA256），並可加上拒絕重複序號的 frame。
+編碼（codec 加 gzip，預設 body 達 256 bytes 才壓縮）或加密（AES-256-CBC 加 HMAC-SHA256），並可加上拒絕重複序號的 frame。
 
 ```csharp
 // 伺服器：金鑰與防重放規則由應用程式提供。

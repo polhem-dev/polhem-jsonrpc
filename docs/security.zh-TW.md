@@ -27,7 +27,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 | 防護 | 位置 |
 |------|------|
 | 只有 public、非泛型、恰好一個參數（或第二個參數是 `IJsonRpcStream<T>` 時兩個參數）的 instance 方法才能成為 action。static 方法、屬性存取子與 `object` 宣告的方法都不是。 | `JsonRpcMethod.IsResolvableAction` |
-| ProgId `rpc` 一律找不到，因為規格保留以 `rpc.` 開頭的 method 名稱。 | `JsonRpcMethodName`、ADR-005 決策 3 |
+| ProgId `rpc` 一律找不到，因為規格保留以 `rpc.` 開頭的 method 名稱。 | `JsonRpcDispatcher`、ADR-005 決策 3 |
 | 串流方法只在呼叫端能讀取串流的單一請求才會執行。notification、batch 裡的呼叫，以及不能讀取串流的呼叫端，都在方法執行前就被拒絕。 | `JsonRpcDispatcher`、ADR-005 決策 2 |
 | 名稱對應到多個候選方法時視為有歧義，以「找不到方法」回應；伺服器不會從中挑一個。 | `JsonRpcDispatcher` |
 | 預設只有型別符合 `{Action}Request` → `{Action}Response` 的方法可以呼叫，不符合慣例的 public 輔助方法會被當成不存在。policy 擲出例外時，該方法視為不可呼叫。 | `JsonRpcServerOptions.MethodPolicy` |
@@ -48,7 +48,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 | 每則訊息都由 `RandomNumberGenerator` 產生新的隨機 IV。 | `AesCbcHmacPayloadEncryptor` |
 | 切片之前先檢查長度欄位，截斷的訊息會被拒絕，而不是越界讀取。 | `AesCbcHmacPayloadEncryptor`、`PayloadFrame` |
 | HMAC 涵蓋 method 名稱與方向（請求或回應）。截獲的呼叫無法改送到別的方法，回應也無法當成請求送回。 | ADR-003 決策 1、2 |
-| 結果以請求的格式回應，`null` 結果也一樣。以 `UnwrapResult` 或 `UnwrapResult<T>`（或傳入請求格式的 `OpenResult`）讀取結果的用戶端，會拒絕其他格式的結果，所以加密的呼叫無法被回以 plain 結果。舊的 `Unwrap` 方法不做這項檢查。 | ADR-003 決策 6 |
+| 結果以請求的格式回應，`null` 結果也一樣。以 `UnwrapResult` 或 `UnwrapResult<T>` 讀取結果、或以 `VerifyResult` 檢查不讀取的結果（或傳入請求格式的 `OpenResult`）的用戶端，會拒絕其他格式的結果，所以加密的呼叫無法被回以 plain 結果。舊的 `Unwrap` 方法不做這項檢查。 | ADR-003 決策 6 |
 | 方法可以要求最低格式，較低的格式在索取金鑰之前就被拒絕。 | `IPayloadServerPolicy.GetMinimumFormat` |
 | 信封中 `format`、`value`、`type` 或 `codec` 出現兩次時一律拒絕（`-32602`，應用程式的 `ExceptionMapper` 另行對應時除外），所以在開啟 payload 之前讀取格式的程式碼，看到的就是實際開啟時的格式。 | `PayloadEnvelope.Read`、`PayloadEnvelope.ReadFormat` |
 | 不加密的 `NoPayloadEncryptor` 會被拒絕，除非為了開發而允許。 | `PayloadOptions.AllowNoEncryption` |
@@ -144,3 +144,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 - **串流可能被錯誤提前結束。** 錯誤回應沒有驗證，所以網路上的攻擊者可以用錯誤提早結束串流。用戶端看到的是呼叫失敗，
   而不是比較短的成功結果。
 - **keep-alive 註解不在任何 payload 內。** 被插入的註解只會重設用戶端的閒置計時器。
+- **加密串流每個項目的長度看得出來。** 每個項目各自加密、各自送出，所以它的長度是可見的：使用內建的 AES-CBC 加密器時以
+  16 bytes 為一級；TLS 也同樣看得出每個事件的長度。由短片段組成的串流（例如模型邊產生邊送出的回答）可能因此洩漏每個片段的長度。
+  在意這一點的應用程式請寫出較少、較長的項目，例如把方法在一小段時間內產生的內容合併成一個項目。長到會被壓縮的 body
+  （`GzipPayloadCompressor.MinBytesToCompress`）在加密前會先壓縮，所以它的長度也取決於內容的壓縮率（ADR-005 Consequences）。

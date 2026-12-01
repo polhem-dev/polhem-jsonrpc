@@ -12,7 +12,8 @@ namespace Polhem.JsonRpc.Payload.Client;
 /// The parameters are sealed with <see cref="PayloadProcessor.WrapRequest"/>, in the format of the call, with the codec
 /// of <see cref="PayloadConnectorOptions"/>, the key <see cref="PayloadConnectorOptions.KeyProvider"/> returns and the
 /// next sequence number. The result is opened with <see cref="PayloadProcessor.UnwrapResult{T}"/> for the same method
-/// and format. Errors are thrown as <see cref="JsonRpcConnector"/> throws them.
+/// and format, or, by a call that returns nothing, checked with <see cref="PayloadProcessor.VerifyResult"/>. Errors are
+/// thrown as <see cref="JsonRpcConnector"/> throws them.
 /// <para>
 /// The connector is thread-safe and meant to be shared by the calls of one key and one replay scope.
 /// </para>
@@ -110,6 +111,9 @@ public sealed class PayloadConnector
     /// The call is encrypted and there is no key, or the parameters are <see langword="null"/> in a call that is not
     /// plain, or they could not be encoded.
     /// </exception>
+    /// <exception cref="InvalidPayloadException">The result is not an envelope, or not in the format of the call.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">An encrypted result fails authentication.</exception>
+    /// <exception cref="ReplayRejectedException">Frames are required and the result's frame is missing or of another version.</exception>
     public Task InvokeAsync(string method, object? parameters, CancellationToken cancellationToken)
         => InvokeAsync(method, parameters, _format, cancellationToken);
 
@@ -126,12 +130,21 @@ public sealed class PayloadConnector
     /// The call is encrypted and there is no key, or the parameters are <see langword="null"/> in a call that is not
     /// plain, or they could not be encoded.
     /// </exception>
+    /// <exception cref="InvalidPayloadException">The result is not an envelope, or not in the format of the call.</exception>
+    /// <exception cref="System.Security.Cryptography.CryptographicException">An encrypted result fails authentication.</exception>
+    /// <exception cref="ReplayRejectedException">Frames are required and the result's frame is missing or of another version.</exception>
     /// <remarks>
-    /// The result is not opened, as <see cref="JsonRpcConnector"/> does not read the result of such a call, so a method
-    /// that does return a value needs no registered result type here.
+    /// The result is checked with <see cref="PayloadProcessor.VerifyResult"/> but not opened, so a method that does
+    /// return a value needs no registered result type here. For an encrypted call, the check tells the server's answer
+    /// from one written without the key; an earlier result of the same method is not told apart (ADR-003, decision 5).
     /// </remarks>
-    public Task InvokeAsync(string method, object? parameters, PayloadFormat format, CancellationToken cancellationToken)
-        => _connector.InvokeAsync(method, Wrap(method, parameters, format, KeyFor(format)), cancellationToken);
+    public async Task InvokeAsync(string method, object? parameters, PayloadFormat format, CancellationToken cancellationToken)
+    {
+        var key = KeyFor(format);
+        var sealedParameters = Wrap(method, parameters, format, key);
+        var result = await _connector.InvokeAsync<JsonElement?>(method, sealedParameters, cancellationToken).ConfigureAwait(false);
+        _processor.VerifyResult(method, format, result, key);
+    }
 
     /// <summary>
     /// Calls a streaming method in the format of <see cref="PayloadConnectorOptions.Format"/>: each item reaches
@@ -183,8 +196,12 @@ public sealed class PayloadConnector
     /// <remarks>
     /// The items are opened as <typeparamref name="TItem"/>: the envelope's <c>type</c> only has to agree with it. The
     /// items and the result share one decompression budget of <see cref="PayloadOptions.MaxDecompressedBytesPerMessage"/>,
-    /// so a long stream, such as a chat, may need a larger value than single calls do. A method that does not stream is
-    /// answered with no items.
+    /// so a long stream, such as a chat, may need a larger value than single calls do.
+    /// <para>
+    /// A server on 1.3.0 or later answers a method that does not stream with no items. A server on an earlier version
+    /// seals the result of such a call as the answer to an ordinary call, so an encrypted call to it fails
+    /// authentication; plain and encoded calls read the result.
+    /// </para>
     /// </remarks>
     public async Task<TResult?> InvokeStreamingAsync<TItem, TResult>(string method, object? parameters, PayloadFormat format,
         Func<TItem, CancellationToken, ValueTask> onItem, CancellationToken cancellationToken)

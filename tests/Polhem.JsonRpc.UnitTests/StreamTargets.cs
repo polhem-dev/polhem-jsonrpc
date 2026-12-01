@@ -64,9 +64,51 @@ public sealed record NullsItem(int Index);
 
 public sealed record NullsResponse;
 
+public sealed record EmptyRequest(string Tag);
+
+public sealed record EmptyItem(int Index);
+
+public sealed record EmptyResponse;
+
 public sealed record MisnamedRequest(string Text);
 
 public sealed record MisnamedResponse;
+
+public sealed record DetachedRequest(string Tag);
+
+public sealed record DetachedItem(int Index);
+
+public sealed record DetachedResponse;
+
+public sealed record RacingRequest(string Tag);
+
+public sealed record RacingItem(int Index);
+
+public sealed record RacingResponse;
+
+public sealed record UnawaitedRequest(string Tag);
+
+public sealed record UnawaitedItem(int Index);
+
+public sealed record UnawaitedResponse;
+
+public sealed record LateRequest(string Tag);
+
+public sealed record LateItem(int Index);
+
+public sealed record LateResponse;
+
+public sealed record ListPairRequest(string Text);
+
+public sealed record ListPairItem(int Index);
+
+public sealed record ListPairResponse;
+
+public sealed record EnumerablePairRequest(string Text);
+
+public sealed record EnumerablePairItem(int Index);
+
+public sealed record EnumerablePairResponse;
 
 /// <summary>
 /// Streaming methods, and shapes next to them that must not be resolved or called. The ProgId is <c>Stream</c>.
@@ -84,6 +126,12 @@ public sealed class StreamTarget
 
     // Set by a test when it has received the first item of Handshake, which waits for it before it goes on.
     public static ConcurrentDictionary<string, TaskCompletionSource> Received { get; } = new(StringComparer.Ordinal);
+
+    // The writers that Racing leaves running when it returns.
+    public static ConcurrentDictionary<string, Task> Writers { get; } = new(StringComparer.Ordinal);
+
+    // Set by a test's sink once Unawaited's write has reached it.
+    public static ConcurrentDictionary<string, TaskCompletionSource> InSink { get; } = new(StringComparer.Ordinal);
 
     public async Task<CountResponse> Count(CountRequest request, IJsonRpcStream<CountItem> stream)
     {
@@ -150,6 +198,14 @@ public sealed class StreamTarget
         return new NullsResponse();
     }
 
+    // Writes one item and returns no result, which an encrypted stream still seals in its format.
+    public async Task<EmptyResponse?> Empty(EmptyRequest request, IJsonRpcStream<EmptyItem> stream)
+    {
+        Ran.Add(request.Tag);
+        await stream.WriteAsync(new EmptyItem(0));
+        return null;
+    }
+
     // Keeps the writer, so that a test can write after the method has returned.
     public KeepResponse Keep(KeepRequest request, IJsonRpcStream<KeepItem> stream)
     {
@@ -187,6 +243,63 @@ public sealed class StreamTarget
             return new SwallowResponse(WriteFailed: true);
         }
     }
+
+    // Writes from a task of its own and waits on the call's token, so that a failed write reaches the method only as
+    // the cancellation of that token.
+    public async Task<DetachedResponse> Detached(DetachedRequest request, IJsonRpcStream<DetachedItem> stream)
+    {
+        var write = Task.Run(async () => await stream.WriteAsync(new DetachedItem(0)));
+        try
+        {
+            await Task.Delay(Timeout.Infinite, stream.CancellationToken);
+        }
+        finally
+        {
+            // Observed here, so that the failed write is not reported later as an unobserved exception.
+            _ = (await Task.WhenAny(write)).Exception;
+        }
+        return new DetachedResponse();
+    }
+
+    // Leaves a writer that writes without pause when it returns, so that the writer races the end of the call.
+    public async Task<RacingResponse> Racing(RacingRequest request, IJsonRpcStream<RacingItem> stream)
+    {
+        var first = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+        Writers[request.Tag] = Task.Run(async () =>
+        {
+            for (var i = 0; ; i++)
+            {
+                await stream.WriteAsync(new RacingItem(i));
+                first.TrySetResult();
+            }
+        });
+        await first.Task;
+        return new RacingResponse();
+    }
+
+    // Starts a write without awaiting it, and returns once the write has reached the sink.
+    public async Task<UnawaitedResponse> Unawaited(UnawaitedRequest request, IJsonRpcStream<UnawaitedItem> stream)
+    {
+        _ = stream.WriteAsync(new UnawaitedItem(0)).AsTask();
+        await InSink[request.Tag].Task.WaitAsync(TimeSpan.FromSeconds(10));
+        return new UnawaitedResponse();
+    }
+
+    // Writes nothing until the test has the response headers. A server that held the headers back until the first item
+    // would never let the test send that signal.
+    public async Task<LateResponse> Late(LateRequest request, IJsonRpcStream<LateItem> stream)
+    {
+        var received = Received.GetOrAdd(request.Tag, _ => new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously));
+        await received.Task.WaitAsync(TimeSpan.FromSeconds(10), stream.CancellationToken);
+        await stream.WriteAsync(new LateItem(0));
+        return new LateResponse();
+    }
+
+    // Not resolvable: a generic second parameter that is not a stream writer, with an item type named as the naming
+    // convention expects one.
+    public ListPairResponse ListPair(ListPairRequest request, IList<ListPairItem> items) => new();
+
+    public EnumerablePairResponse EnumerablePair(EnumerablePairRequest request, IEnumerable<EnumerablePairItem> items) => new();
 
     // Not callable under the naming convention: the item type is not named MisnamedItem.
     public Task<MisnamedResponse> Misnamed(MisnamedRequest request, IJsonRpcStream<CountItem> stream) =>

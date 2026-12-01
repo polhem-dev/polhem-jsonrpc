@@ -3,7 +3,7 @@
 [English](CHANGELOG.md) | **繁體中文**
 
 Polhem.JsonRpc 各套件的重要變更。格式依循
-[Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版號依循[語意化版本](https://semver.org/lang/zh-TW/)，例外寫在 1.1.0。
+[Keep a Changelog](https://keepachangelog.com/zh-TW/1.1.0/)，版號依循[語意化版本](https://semver.org/lang/zh-TW/)，例外是標為**破壞性變更**的條目。
 
 ## [Unreleased]
 
@@ -13,11 +13,25 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
   `StreamIdleTimeout`。原本會讀完整個回覆，除了 `JsonRpcClientOptions.Timeout` 之外沒有任何上限，伺服器只要以 JSON
   而不是串流回覆，就能讓 `InvokeStreamingAsync` 用掉任意多的記憶體，或一直等到呼叫的時限。以 `InvokeStreamingAsync`
   呼叫不串流的方法時，回覆超過預設的 4 MiB 會擲 `InvalidDataException`。
+- `PayloadConnector.InvokeAsync` 不回傳值的多載，在返回前會檢查結果：必須是呼叫的格式，加密時還必須通過該方法與
+  回應方向的認證。原本任何回覆都被當成方法已執行的確認，途中的人可以不轉送加密呼叫，自己回覆。與 `InvokeAsync<T>`
+  相同，同一方法先前的結果仍會通過（ADR-003 決策 5）。經由這個多載的 plain 呼叫，結果現在也必須是 plain 信封，
+  與 `InvokeAsync<T>` 一致。
+- 行程中任何 context 載入了 1.3 以前的 `Polhem.JsonRpc.Payload.Server`（可卸載的 context 在卸載前都算），或它的
+  filter 在管線中（不論是否包在主機自己的 filter 裡）時，`JsonRpcDispatcher` 會拒絕串流方法：回 `-32603`，方法不執行。那個套件不認得項目，在
+  `Polhem.JsonRpc.Server` 1.3 底下，加密呼叫的每個項目都會以明文送出。Polhem.JsonRpc 各套件請一起升級。
+
+### 新增
+
+- `PayloadProcessor.VerifyResult` 檢查呼叫的結果，不讀取值，也不解析型別：檢查格式，加密時再檢查該方法與回應方向的認證。
 
 ### 修正
 
 - event stream 的讀取端可以跳過分成多次讀到的 byte order mark。原本只在第一次讀取就包含完整三個 bytes 時才跳過，
   否則會丟掉第一個事件。
+- 串流方法返回時仍在執行的寫入，可能擲出 `ObjectDisposedException`，而不是文件寫的 `InvalidOperationException`；
+  方法返回後讀取 `IJsonRpcStream<T>.CancellationToken` 也會擲 `ObjectDisposedException`。現在這樣的寫入會擲
+  `InvalidOperationException`，方法返回後也能讀取 token；只是那時它不會再被取消。
 
 ## [1.3.0] - 2026-11-28
 
@@ -26,6 +40,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 - 串流回應（ADR-005）。第二個參數為 `IJsonRpcStream<{Action}Item>` 的方法，可在回傳 response 之前先送出項目，
   例如邊產生邊送出的回答文字：
   - 每個項目以 `rpc.item` notification 送到呼叫端，response 最後才送出。
+  - 方法以 `IJsonRpcStream<T>.WriteAsync` 寫出每個項目。呼叫被取消時（例如用戶端斷線），`IJsonRpcStream<T>.CancellationToken`
+    也會被取消。
   - 透過 HTTP 時，送出 `Accept: text/event-stream` 的呼叫端會收到 server-sent events。
   - `JsonRpcConnector.InvokeStreamingAsync<TItem, TResult>` 每收到一個項目就交給 callback。
   - `HttpTransport` 與 `InProcessTransport` 實作新的 `IJsonRpcStreamingTransport`。
@@ -37,9 +53,10 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 - 加密串流：
   - `PayloadConnector.InvokeStreamingAsync<TItem, TResult>` 以 payload 外殼發出串流呼叫。
   - `PayloadFilter` 以請求的格式封裝每個項目。
-  - 自行封裝的程式可用 `PayloadProcessor.CreateStreamSealer` 與 `CreateStreamOpener`。
-  - filter 可從 `JsonRpcRequestContext.AcceptsStream` 得知呼叫端是否讀取串流，並以 `JsonRpcRequestContext.StreamItemSerializer`
-    替換項目的序列化方式。
+  - 自行封裝的程式可用 `PayloadProcessor.CreateStreamSealer` 與 `CreateStreamOpener`。兩者分別回傳 `PayloadStreamSealer`
+    與 `PayloadStreamOpener`，以 `Count` 記錄一次呼叫的項目數。
+  - filter 可從 `JsonRpcRequestContext.AcceptsStream` 得知呼叫端是否讀取串流，從 `JsonRpcMethod.ItemType` 得知方法是否串流，
+    並以 `JsonRpcRequestContext.StreamItemSerializer` 替換項目的序列化方式。
 
 ### 安全性
 
@@ -49,17 +66,26 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 變更
 
-- **小的 payload body 寫出時不壓縮。** `GzipPayloadCompressor` 只在 encoded 或 encrypted body 達到
-  `MinBytesToCompress`（預設 256）bytes 時才壓縮，因為 gzip 會讓短的 body 寫入、讀取都變慢，輸出也常常變大。1.1.0
-  起的讀取端、1.3.0 起的 Polhem 框架與 polhem-connector-js 都已經讀得了這種 body。仍有較舊讀取端（Polhem.JsonRpc
-  1.0.0，或 1.2.x 以前的 Polhem 框架）的部署，讀到短的 encoded body 會失敗；請在寫入端用新的建構子
-  `GzipPayloadCompressor(long, int)` 把門檻設為 0。見 ADR-002 決策 2 的 1.3.0 修訂。
-- **ProgId `rpc` 不再找得到。** JSON-RPC 2.0 保留以 `rpc.` 開頭的 method 名稱，所以 `rpc.Something` 這類方法會回
+- **破壞性變更（wire 格式，舊讀取端）：** 小的 payload body 寫出時不壓縮。`GzipPayloadCompressor` 只在 encoded 或
+  encrypted body 達到 `MinBytesToCompress`（預設 256，即 `GzipPayloadCompressor.DefaultMinBytesToCompress`）bytes 時才壓縮
+  （較短的 body 只有在以 gzip 標頭開頭、讀取端會誤認為已壓縮時才壓縮），
+  因為 gzip 會讓短的 body 寫入、讀取都變慢，輸出也常常變大。1.1.0 起的讀取端、1.3.0 起的 Polhem 框架與
+  polhem-connector-js 都已經讀得了這種 body。仍有較舊讀取端（Polhem.JsonRpc 1.0.0，或 1.2.x 以前的 Polhem 框架）的部署，
+  讀到短的 encoded body 會失敗；請在寫入端用新的建構子 `GzipPayloadCompressor(long, int)` 把門檻設為 0。見 ADR-002
+  決策 2 的 1.3.0 修訂。
+- **破壞性變更：** ProgId `rpc` 不再找得到。JSON-RPC 2.0 保留以 `rpc.` 開頭的 method 名稱，所以 `rpc.Something` 這類方法會回
   `-32601 Method not found`。以前應用程式可以註冊名為 `rpc` 的 ProgId。
-- **`HttpTransport` 的一般呼叫會明確送出 `Accept: application/json`。** 設在 `HttpClient.DefaultRequestHeaders` 的 `Accept`
-  不會再套用到一般呼叫。否則當該 `Accept` 含有 `text/event-stream` 時，伺服器會把加密的一般呼叫當成串流回應，呼叫端無法開啟。
-  若 proxy 需要別的值，請在 `DelegatingHandler` 裡設定。
-- **method policy 會看到串流方法。** 以前兩個參數的方法一律不會被解析，所以 `IJsonRpcMethodPolicy` 從沒看過這種方法。
+- **行為變更：** `HttpTransport` 的一般呼叫會明確送出 `Accept: application/json`。設在 `HttpClient.DefaultRequestHeaders` 的
+  `Accept` 不會再套用到一般呼叫。否則當該 `Accept` 含有 `text/event-stream` 時，伺服器會把加密的一般呼叫當成串流回應，
+  呼叫端無法開啟。若 proxy 需要別的值，請在 `DelegatingHandler` 裡設定。
+- **破壞性變更（wire 格式，舊用戶端）：** 若用戶端的 `HttpClient` 在 `DefaultRequestHeaders.Accept` 列了 `text/event-stream`，
+  請先升級用戶端，或與伺服器一起升級。此版本的伺服器把 `Accept` 標頭含 `text/event-stream` 的呼叫當成串流呼叫，並把它的
+  加密結果封裝成串流的結尾，不串流的方法也一樣（ADR-005 決策 7）。此版本之前的 `HttpTransport` 每次呼叫都送出預設的
+  `Accept` 標頭，所以這種用戶端對已升級的伺服器單獨發出、且會開啟結果的每個加密呼叫（`PayloadConnector.InvokeAsync<T>`，
+  或自行呼叫 `UnwrapResult`），都會以 `CryptographicException`（「HMAC validation failed」）失敗。以 JSON 回覆的 batch、
+  不讀取結果的呼叫都不受影響；plain 與 encoded 呼叫、以及在每個請求上明確指定 `Accept` 的此版本用戶端，也都不受影響。
+  無法先升級的用戶端，請從預設標頭移除 `text/event-stream`。
+- **行為變更：** method policy 會看到串流方法。以前兩個參數的方法一律不會被解析，所以 `IJsonRpcMethodPolicy` 從沒看過這種方法。
   現在第二個參數是 `IJsonRpcStream<T>` 的方法會被解析並交給 policy。`JsonRpcNamingConventionPolicy` 在項目型別名為
   `{Action}Item` 時接受它；不看參數就判斷的 policy 也會接受它。既有方法都沒有這種參數。
 - polhem-connector-js 在實作 ADR-005 之前無法呼叫串流方法；其他呼叫不受影響。
@@ -82,7 +108,7 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 變更
 
-- 在 Native AOT 下，`JsonRpcDispatcher` 的建構子會擲出 `InvalidOperationException`，說明伺服器套件不支援 Native AOT。
+- **行為變更：** 在 Native AOT 下，`JsonRpcDispatcher` 的建構子會擲出 `InvalidOperationException`，說明伺服器套件不支援 Native AOT。
   自 1.1.0 起，它在那裡擲的是 `PlatformNotSupportedException`，來自檢查「以 `Polhem.JsonRpc.Server` 1.0 編譯的程式碼」的那一步，
   因為 Native AOT 下列不出組件的參考。`Polhem.JsonRpc.Server` 從未支援 Native AOT（它標有 `RequiresDynamicCode`），
   1.0 只是剛好能跑。
@@ -91,7 +117,7 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 安全性
 
-- `JsonRpcServerOptions.AllowCodeCompiledAgainst10` 不再有作用，並標為已過時：只要已載入的組件中有以 `Polhem.JsonRpc.Server` 1.0
+- **破壞性變更：** `JsonRpcServerOptions.AllowCodeCompiledAgainst10` 不再有作用，並標為已過時：只要已載入的組件中有以 `Polhem.JsonRpc.Server` 1.0
   編譯的，不論這個選項怎麼設，`JsonRpcDispatcher` 的建構子都會擲出例外。1.1.0 時這個選項會放行這類程式碼，例外訊息也建議
   「從不讀取傳輸類型」的程式碼可以設它。以 1.0 編譯、又讀或寫傳輸類型的程式碼，會把 HTTP 呼叫與行程內呼叫互相弄錯：
   `Polhem.JsonRpc.AspNetCore` 1.0 會把每個 HTTP 呼叫標成行程內，Polhem 框架 1.2.0 則會把每個 HTTP 呼叫當成行程內。

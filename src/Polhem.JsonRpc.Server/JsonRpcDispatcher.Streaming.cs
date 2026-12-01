@@ -39,11 +39,26 @@ public sealed partial class JsonRpcDispatcher
 
     // A streaming method runs only for a single request whose caller can receive its items. A notification has no
     // caller to receive them, so it is refused as well; the refusal is not answered, as no error of a notification is.
-    private static void ThrowIfCannotStream(JsonRpcRequestContext context, bool inBatch)
+    private void ThrowIfCannotStream(JsonRpcRequestContext context, bool inBatch)
     {
         if (context.Method!.ItemType is null) { return; }
         if (inBatch) { throw StreamingRefused(StreamingInBatchReason); }
         if (context.Stream is null || context.Request.IsNotification) { throw StreamingRefused(StreamingRequiredReason); }
+        ThrowIfItemsWouldGoUnsealed(_filterUnawareOfItems ?? _findOutdatedPayloadServer());
+    }
+
+    // Polhem.JsonRpc.Payload.Server before 1.3 would send the items of an encrypted call unencrypted (see
+    // OutdatedPayloadServer). Its filter in the pipeline, or the package loaded in the process, refuses streaming methods:
+    // checked before the filters, and again right before the method runs, by which time a filter that wraps the payload
+    // filter in one of the host's own has loaded the package.
+    private static void ThrowIfItemsWouldGoUnsealed(string? outdated)
+    {
+        if (outdated is null) { return; }
+        // Answered as an internal error, so the caller learns nothing of the server's packages; the message is for the
+        // host's exception mapper and logs.
+        throw new InvalidOperationException(
+            $"{outdated} cannot encrypt the items of a streamed call, and would send them unencrypted. Upgrade every " +
+            "Polhem.JsonRpc package together.");
     }
 
     private static JsonRpcErrorException StreamingRefused(string reason)
@@ -70,6 +85,7 @@ public sealed partial class JsonRpcDispatcher
         var writerType = typeof(JsonRpcStream<>).MakeGenericType(method.ItemType!);
         var writer = Activator.CreateInstance(writerType, state, _serializerOptions.GetTypeInfo(method.ItemType!))!;
         state.ItemSerializer = context.StreamItemSerializer;
+        ThrowIfItemsWouldGoUnsealed(_findOutdatedPayloadServer());
         try
         {
             await state.StartAsync().ConfigureAwait(false);

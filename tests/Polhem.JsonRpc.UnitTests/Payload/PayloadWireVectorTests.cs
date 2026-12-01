@@ -13,8 +13,11 @@ namespace Polhem.JsonRpc.UnitTests.Payload;
 /// implementation (polhem-dev/polhem at 57607b6). ADR-003 changed the format once: the HMAC of an encrypted payload
 /// also covers the method and the direction, so Polhem's encrypted vector no longer authenticates, and the writer's
 /// HMAC is checked against that rule without this package's code. The two vectors bound to a method were produced by
-/// this package for 1.1.0, checked with an HMAC computed apart from it, and decrypted by polhem-connector-js. No vector
-/// is regenerated from this package: a vector that has to change means the wire changed.
+/// this package for 1.1.0, checked with an HMAC computed apart from it, and decrypted by polhem-connector-js. The vectors
+/// of 1.3.0 were produced by this package too: the encrypted item and result vectors of ADR-005, decision 7, opened here
+/// with a binding laid out without the package's binding code, and the uncompressed encoded envelope of ADR-002,
+/// decision 2 (amended for 1.3.0), whose body is the JSON inside Polhem's encoded vector. No vector is regenerated from this
+/// package: a vector that has to change means the wire changed.
 /// </summary>
 public class PayloadWireVectorTests
 {
