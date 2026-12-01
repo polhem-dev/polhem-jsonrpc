@@ -14,8 +14,8 @@ namespace Polhem.JsonRpc.Payload;
 /// the processor keeps no per-call state and can be shared.
 /// <para>
 /// An encrypted payload is bound to its call: <see cref="WrapRequest"/>, <see cref="SealResponse"/>,
-/// <see cref="UnwrapResult{T}"/> and the overloads of <c>OpenRequest</c> and <c>OpenResult</c> that take the method
-/// write and check the method and the direction under the HMAC (ADR-003). The methods that do not take one refuse an
+/// <see cref="UnwrapResult{T}"/>, <see cref="VerifyResult"/> and the overloads of <c>OpenRequest</c> and <c>OpenResult</c>
+/// that take the method write and check the method and the direction under the HMAC (ADR-003). The methods that do not take one refuse an
 /// encrypted payload.
 /// </para>
 /// </remarks>

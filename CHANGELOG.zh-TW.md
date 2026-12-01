@@ -17,8 +17,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
   回應方向的認證。原本任何回覆都被當成方法已執行的確認，途中的人可以不轉送加密呼叫，自己回覆。與 `InvokeAsync<T>`
   相同，同一方法先前的結果仍會通過（ADR-003 決策 5）。經由這個多載的 plain 呼叫，結果現在也必須是 plain 信封，
   與 `InvokeAsync<T>` 一致。
-- 行程中載入了 1.3 以前的 `Polhem.JsonRpc.Payload.Server`，或它的 filter 在管線中（不論是否包在主機自己的 filter
-  裡）時，`JsonRpcDispatcher` 會拒絕串流方法：回 `-32603`，方法不執行。那個套件不認得項目，在
+- 行程中任何 context 載入了 1.3 以前的 `Polhem.JsonRpc.Payload.Server`（可卸載的 context 在卸載前都算），或它的
+  filter 在管線中（不論是否包在主機自己的 filter 裡）時，`JsonRpcDispatcher` 會拒絕串流方法：回 `-32603`，方法不執行。那個套件不認得項目，在
   `Polhem.JsonRpc.Server` 1.3 底下，加密呼叫的每個項目都會以明文送出。Polhem.JsonRpc 各套件請一起升級。
 
 ### 新增

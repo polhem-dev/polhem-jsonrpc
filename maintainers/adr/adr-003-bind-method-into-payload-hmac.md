@@ -70,6 +70,12 @@ attacker cannot write an encrypted request, and rewriting `method` gives them on
    `UnwrapResult` and `OpenResult` take the format the request was sent in and refuse a result in another one
    (`PayloadServerTests.UnwrapResult_OtherFormat_IsRefused`, `PayloadServerTests.Call_NullResult_AnsweredInRequestFormat`).
 
+   > Amended (2026-12-02): `PayloadProcessor.VerifyResult`, added for callers that do not read the result, checks both
+   > rules of this decision and of decision 2 without reading the value: the format of the request, and an encrypted
+   > result's binding to the method and the response direction
+   > (`PayloadConnectorTests.InvokeAsync_VoidCallForgedResult_Throws`). `PayloadConnector`'s overloads that return
+   > nothing use it ([ADR-004](adr-004-payload-client-package.md), decision 5, amended).
+
 ## Consequences
 
 - The Polhem framework moves its client to `WrapRequest` and `UnwrapResult`, and polhem-connector-js adds the binding

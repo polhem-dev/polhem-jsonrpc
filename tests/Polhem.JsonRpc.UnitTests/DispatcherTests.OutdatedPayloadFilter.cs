@@ -66,7 +66,7 @@ public partial class DispatcherTests
 
         var streamed = await dispatcher.DispatchStreamingAsync(
             StreamRequest("Stream.Count", $$"""{"count": 1, "tag": "{{tag}}"}"""), DispatcherFixture.Http(), sink);
-        // Refused before any filter, so a payload filter never decrypts a call that will not run.
+        // Refused before any filter once the package is known to be loaded, so a payload filter does not decrypt the call.
         Assert.Empty(seen);
         var ordinary = await dispatcher.DispatchStreamingAsync(
             StreamRequest("Stream.Subtract", """{"minuend": 5, "subtrahend": 3}"""), DispatcherFixture.Http(), new RecordingSink());

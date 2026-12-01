@@ -20,8 +20,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
   it on. As for `InvokeAsync<T>`, an earlier result of the same method still passes (ADR-003, decision 5). A plain call
   through this overload now needs a plain envelope as its result, as `InvokeAsync<T>` does.
 - `JsonRpcDispatcher` refuses streaming methods, with `-32603` and before they run, while
-  `Polhem.JsonRpc.Payload.Server` before 1.3 is loaded in the process or its filter is in the pipeline, wrapped in a
-  filter of the host's or not. That package does not know of items, so under `Polhem.JsonRpc.Server` 1.3 every item of
+  `Polhem.JsonRpc.Payload.Server` before 1.3 is loaded in any context of the process (one in a collectible context
+  until it unloads) or its filter is in the pipeline, wrapped in a filter of the host's or not. That package does not know of items, so under `Polhem.JsonRpc.Server` 1.3 every item of
   an encrypted call went out unencrypted. Upgrade the Polhem.JsonRpc packages together.
 
 ### Added

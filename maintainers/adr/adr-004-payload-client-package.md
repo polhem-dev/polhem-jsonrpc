@@ -39,7 +39,8 @@ ADR-002 expected this and left room for a ready-made connector on top of the sam
    > call without passing it on. The overloads that return nothing now check it with `PayloadProcessor.VerifyResult`:
    > the format of the call and, when encrypted, authentication for the method and the response direction, without
    > reading the value or resolving its type
-   > (`PayloadConnectorTests.InvokeAsync_VoidCallForgedResult_Throws`).
+   > (`PayloadConnectorTests.InvokeAsync_VoidCallForgedResult_Throws`). As for the typed overloads, an earlier result of
+   > the same method still passes ([ADR-003](adr-003-bind-method-into-payload-hmac.md), decision 5).
 
 ## Consequences
 

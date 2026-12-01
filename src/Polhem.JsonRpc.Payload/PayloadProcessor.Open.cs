@@ -78,9 +78,8 @@ public sealed partial class PayloadProcessor
     }
 
     /// <summary>
-    /// Checks that the result of a call to a method answers it, without reading its value: the result must be in the
-    /// format of the request, and an encrypted result must authenticate as bound to the method and to the response
-    /// direction.
+    /// Checks the result of a call to a method without reading its value: the result must be in the format of the
+    /// request, and an encrypted result must authenticate as bound to the method and to the response direction.
     /// </summary>
     /// <param name="method">The JSON-RPC method the call was sent to.</param>
     /// <param name="requestFormat">The format the request was sent in; the result must be in the same format.</param>
