@@ -21,7 +21,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
   first read held all three bytes, and otherwise dropped the first event.
 - A write that a streaming method left running when it returned could throw `ObjectDisposedException` instead of the
   documented `InvalidOperationException`, and reading `IJsonRpcStream<T>.CancellationToken` after the method had
-  returned threw `ObjectDisposedException`. Both now behave as documented.
+  returned threw `ObjectDisposedException`. Such a write now throws `InvalidOperationException`, and the token can be
+  read after the method has returned; it is no longer cancelled then.
 
 ## [1.3.0] - 2026-11-28
 

@@ -18,7 +18,8 @@ internal sealed class JsonRpcStreamState : IDisposable
     private readonly CancellationToken _token;
     // NOTE: never disposed. A writer the method left running may still hold the gate, or wait for it, when the call
     // ends; disposing it then would replace the InvalidOperationException that writer is owed with an
-    // ObjectDisposedException. A SemaphoreSlim whose AvailableWaitHandle is never read holds nothing to dispose.
+    // ObjectDisposedException. This class does not read its AvailableWaitHandle, and without one a SemaphoreSlim holds
+    // nothing to dispose.
     private readonly SemaphoreSlim _gate = new(1, 1);
     private volatile bool _completed;
 

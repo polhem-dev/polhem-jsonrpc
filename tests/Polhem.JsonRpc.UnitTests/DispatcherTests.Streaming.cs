@@ -131,7 +131,7 @@ public partial class DispatcherTests
         await Assert.ThrowsAsync<InvalidOperationException>(async () => await StreamTarget.Kept[tag].WriteAsync(new KeepItem(0)));
     }
 
-    [Fact(DisplayName = "A writer still running when the method returns gets InvalidOperationException, whatever point of a write the end of the call meets")]
+    [Fact(DisplayName = "A writer still running when the method returns gets InvalidOperationException, not ObjectDisposedException")]
     public async Task WriteAsync_RacingMethodReturn_ThrowsInvalidOperation()
     {
         var transport = new InProcessTransport(DispatcherFixture.Create());
@@ -157,6 +157,19 @@ public partial class DispatcherTests
         var error = Record.Exception(() => StreamTarget.Kept[tag].CancellationToken.IsCancellationRequested);
 
         Assert.Null(error);
+    }
+
+    [Fact(DisplayName = "The token of a streaming call is no longer cancelled once the call has ended, even when the caller cancels afterwards")]
+    public async Task CancellationToken_CallerCancelsAfterCallEnded_StaysUncancelled()
+    {
+        var transport = new InProcessTransport(DispatcherFixture.Create());
+        var tag = NewTag();
+        using var caller = new CancellationTokenSource();
+        await transport.SendStreamingAsync(StreamRequest("Stream.Keep", $$"""{"tag": "{{tag}}"}"""), (_, _) => ValueTask.CompletedTask, caller.Token);
+
+        await caller.CancelAsync();
+
+        Assert.False(StreamTarget.Kept[tag].CancellationToken.IsCancellationRequested);
     }
 
     [Fact(DisplayName = "The response waits for a write the method did not await, so it comes after that item")]

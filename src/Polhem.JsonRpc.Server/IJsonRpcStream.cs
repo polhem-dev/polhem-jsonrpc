@@ -14,7 +14,9 @@ public interface IJsonRpcStream<T>
     /// <summary>
     /// Gets a token that is cancelled when the call is, for example when the client disconnects. Pass it on to
     /// expensive work: the method has no other way to learn that nobody is reading. Work the method leaves running can
-    /// still read it after the method has returned.
+    /// still read it after the method has returned, but it is no longer cancelled then, even when the client
+    /// disconnects; such work learns that the call has ended from the <see cref="InvalidOperationException"/> that
+    /// <see cref="WriteAsync"/> throws.
     /// </summary>
     CancellationToken CancellationToken { get; }
 
