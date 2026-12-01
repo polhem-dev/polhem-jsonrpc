@@ -80,8 +80,9 @@ public sealed class JsonRpcConnector
     /// reached <paramref name="onItem"/>.</exception>
     /// <exception cref="NotSupportedException">The transport does not implement <see cref="IJsonRpcStreamingTransport"/>.</exception>
     /// <remarks>
-    /// A method that does not stream is answered as <see cref="InvokeAsync{TResult}"/> answers it, with no items. An
-    /// exception <paramref name="onItem"/> throws aborts the call, which for HTTP cancels it on the server, and
+    /// A method that does not stream is answered as <see cref="InvokeAsync{TResult}"/> answers it, with no items;
+    /// over HTTP its answer is held to the limits of a stream, such as <see cref="HttpTransport.MaxStreamEventSize"/>.
+    /// An exception <paramref name="onItem"/> throws aborts the call, which for HTTP cancels it on the server, and
     /// propagates. <see cref="JsonRpcClientOptions.Timeout"/> covers the whole call, items included.
     /// </remarks>
     public async Task<TResult?> InvokeStreamingAsync<TItem, TResult>(

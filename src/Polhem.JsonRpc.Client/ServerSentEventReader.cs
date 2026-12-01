@@ -29,7 +29,8 @@ internal sealed class ServerSentEventReader
     private int _position;
     private int _end;
     private long _total;
-    private bool _started;
+    // The bytes of a byte order mark matched at the start of the stream so far, or -1 once the start is behind.
+    private int _byteOrderMarkRead;
     private bool _skipLineFeed;
 
     /// <summary>
@@ -72,12 +73,28 @@ internal sealed class ServerSentEventReader
             _onData?.Invoke();
             _position = 0;
             _end = read;
-            if (!_started)
-            {
-                _started = true;
-                if (_chunk.AsSpan(0, read).StartsWith("﻿"u8)) { _position = 3; }
-            }
+            if (_byteOrderMarkRead >= 0) { SkipByteOrderMark(); }
         }
+    }
+
+    // A read may return fewer bytes than the mark has, so the mark is matched a byte at a time across reads.
+    private void SkipByteOrderMark()
+    {
+        ReadOnlySpan<byte> mark = [0xEF, 0xBB, 0xBF];
+        while (_position < _end && _byteOrderMarkRead < mark.Length)
+        {
+            if (_chunk[_position] != mark[_byteOrderMarkRead])
+            {
+                // Not a byte order mark: the bytes matched so far start the first line.
+                _line.Write(mark[.._byteOrderMarkRead]);
+                _byteOrderMarkRead = -1;
+                return;
+            }
+            _byteOrderMarkRead++;
+            _position++;
+        }
+
+        if (_byteOrderMarkRead == mark.Length) { _byteOrderMarkRead = -1; }
     }
 
     // Moves the bytes of the current line out of the chunk. Returns true once the line is complete.

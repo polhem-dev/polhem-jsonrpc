@@ -269,6 +269,11 @@ limits, rate limiting).
 When a limit is reached the client aborts the request, which cancels the server, and throws an exception that names
 the limit. `InProcessTransport` has no wire and applies none of the byte limits on the wire.
 
+> Amended (2026-12-02): a server may answer a streamed call with JSON instead of a stream. 1.3.0 read that answer whole,
+> bounded only by `JsonRpcClientOptions.Timeout`, because a body read with `ResponseHeadersRead` is neither buffered
+> nor timed by `HttpClient`. The answer is now held to the limits of a stream that holds one event: its size to the
+> smaller of the event and stream limits, and the time without data to the idle limit.
+
 ## Consequences
 
 - The HTTP handler writes either a JSON body or an event stream, and the dispatcher learns whether the caller accepts a
