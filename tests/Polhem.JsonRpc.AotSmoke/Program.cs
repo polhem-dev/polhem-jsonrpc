@@ -107,7 +107,7 @@ foreach (var format in new[] { PayloadFormat.Plain, PayloadFormat.Encrypted })
     if (unregistered.UnwrapResult<PayloadArgs>("payload.echo", format, wrapped, key) is not { Name: "typed", Count: 2 }) { failures.Add($"the typed {format} payload did not round-trip"); }
 }
 
-// Streamed calls over HTTP: the event stream reader, the item callback and the limits, with source-generated metadata.
+// Streamed calls over HTTP: the event stream reader, the item callback and MaxStreamEventSize, with source-generated metadata.
 var streamProcessor = new PayloadProcessor(new PayloadOptions
 {
     SerializerOptions = payloadJson,
@@ -162,13 +162,15 @@ streamTransport.MaxStreamEventSize = 4 * 1024 * 1024;
 foreach (var format in new[] { PayloadFormat.Encoded, PayloadFormat.Encrypted })
 {
     var sealedRpc = new PayloadConnector(streamRpc, streamProcessor, new PayloadConnectorOptions { Format = format, KeyProvider = () => key });
-    var sealedItems = new List<int>();
+    var sealedItems = new List<StreamItem>();
     var typed = await sealedRpc.InvokeStreamingAsync<StreamItem, StreamResult>("sealed.stream", new StreamItem("go", 0),
-        (item, _) => { sealedItems.Add(item.Index); return ValueTask.CompletedTask; });
-    if (typed?.Total != 3 || !sealedItems.SequenceEqual([0, 1, 2])) { failures.Add($"the {format} streamed call did not open"); }
+        (item, _) => { sealedItems.Add(item); return ValueTask.CompletedTask; });
+    if (typed?.Total != 3 || !sealedItems.Select(item => item.Index).SequenceEqual([0, 1, 2])) { failures.Add($"the {format} streamed call did not open"); }
+    if (sealedItems.Count == 3 && sealedItems[2].Name != FakeStreamingServerHandler.LongName) { failures.Add($"the compressed {format} item did not open"); }
     var named = await sealedRpc.InvokeStreamingAsync<StreamItem, object>("sealed.stream", new StreamItem("go", 0), (_, _) => ValueTask.CompletedTask);
     if (named is not StreamResult { Total: 3 }) { failures.Add($"the {format} streamed result did not open into the type its envelope names"); }
-    if ((await sealedRpc.InvokeAsync<StreamResult>("sealed.ordinary", new StreamItem("go", 0)))?.Total != 7) { failures.Add($"the {format} ordinary call did not open"); }
+    // Long parameters, so the client compresses them and the server decompresses them.
+    if ((await sealedRpc.InvokeAsync<StreamResult>("sealed.ordinary", new StreamItem(FakeStreamingServerHandler.LongName, 0)))?.Total != 7) { failures.Add($"the {format} ordinary call did not open"); }
     await sealedRpc.InvokeAsync("sealed.ordinary", new StreamItem("go", 0), CancellationToken.None);
 }
 

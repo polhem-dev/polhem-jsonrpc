@@ -15,6 +15,9 @@ namespace Polhem.JsonRpc.AotSmoke;
 /// </summary>
 internal sealed class FakeStreamingServerHandler(PayloadProcessor processor, byte[] key) : HttpMessageHandler
 {
+    /// <summary>A name that makes an item longer than the size from which a body is compressed.</summary>
+    public static readonly string LongName = new('z', 400);
+
     protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
     {
         var body = await request.Content!.ReadAsByteArrayAsync(cancellationToken);
@@ -34,9 +37,9 @@ internal sealed class FakeStreamingServerHandler(PayloadProcessor processor, byt
             case "stream.run":
                 events.Append(": ping\n\n");
                 for (var i = 0; i < 3; i++) { Item(events, call.Id, Element(new StreamItem("run", i)), "\r\n"); }
-                // Two data lines of one event, which the reader joins with a line feed.
-                events.Append("data: {\"jsonrpc\":\"2.0\",\n")
-                    .Append("data: \"id\":").Append(call.Id.NumberValue).Append(",\"result\":{\"total\":3}}\n\n");
+                // Two data lines of one event, ended with CRLF, which the reader joins with a line feed.
+                events.Append("data: {\"jsonrpc\":\"2.0\",\r\n")
+                    .Append("data: \"id\":").Append(call.Id.NumberValue).Append(",\"result\":{\"total\":3}}\r\n\r\n");
                 break;
             case "stream.fail":
                 Item(events, call.Id, Element(new StreamItem("fail", 0)), "\n");
@@ -51,7 +54,8 @@ internal sealed class FakeStreamingServerHandler(PayloadProcessor processor, byt
             {
                 var (envelope, callKey) = Open(call);
                 var sealer = processor.CreateStreamSealer(call.Method, envelope, callKey);
-                var items = Enumerable.Range(0, 3).Select(i => sealer.SealItem(new StreamItem("sealed", i))).ToList();
+                // The last item is long enough to be compressed, so gzip runs on both sides.
+                var items = Enumerable.Range(0, 3).Select(i => sealer.SealItem(new StreamItem(i == 2 ? LongName : "sealed", i))).ToList();
                 if (call.Method == "sealed.swapped") { (items[0], items[1]) = (items[1], items[0]); }
                 foreach (var item in items) { Item(events, call.Id, item, "\n"); }
                 Final(events, JsonRpcResponse.Success(call.Id, sealer.SealResult(new StreamResult(3)).ToElement()));
@@ -66,11 +70,15 @@ internal sealed class FakeStreamingServerHandler(PayloadProcessor processor, byt
         return new HttpResponseMessage(HttpStatusCode.OK) { Content = content };
     }
 
+    // Opens the parameters as the server does, so a long one is decompressed here.
     private (PayloadEnvelope Envelope, byte[]? Key) Open(JsonRpcRequest call)
     {
         var envelope = PayloadEnvelope.Read(call.Params);
         var callKey = envelope.Format == PayloadFormat.Encrypted ? key : null;
-        processor.OpenRequest(envelope, typeof(StreamItem), callKey, call.Method, out _);
+        if (processor.OpenRequest(envelope, typeof(StreamItem), callKey, call.Method, out _) is not StreamItem)
+        {
+            throw new InvalidOperationException("The parameters did not open.");
+        }
         return (envelope, callKey);
     }
 
