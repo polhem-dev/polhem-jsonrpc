@@ -64,6 +64,12 @@ public sealed record NullsItem(int Index);
 
 public sealed record NullsResponse;
 
+public sealed record EmptyRequest(string Tag);
+
+public sealed record EmptyItem(int Index);
+
+public sealed record EmptyResponse;
+
 public sealed record MisnamedRequest(string Text);
 
 public sealed record MisnamedResponse;
@@ -190,6 +196,14 @@ public sealed class StreamTarget
         Ran.Add(request.Tag);
         await stream.WriteAsync(null);
         return new NullsResponse();
+    }
+
+    // Writes one item and returns no result, which an encrypted stream still seals in its format.
+    public async Task<EmptyResponse?> Empty(EmptyRequest request, IJsonRpcStream<EmptyItem> stream)
+    {
+        Ran.Add(request.Tag);
+        await stream.WriteAsync(new EmptyItem(0));
+        return null;
     }
 
     // Keeps the writer, so that a test can write after the method has returned.

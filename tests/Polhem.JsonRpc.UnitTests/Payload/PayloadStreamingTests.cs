@@ -34,8 +34,23 @@ public class PayloadStreamingTests
             .Register<CountRequest>().Register<CountItem>().Register<CountResponse>()
             .Register<SubtractRequest>().Register<SubtractResponse>()
             .Register<BigRequest>().Register<BigItem>().Register<BigResponse>()
-            .Register<NullsRequest>().Register<NullsItem>().Register<NullsResponse>(),
+            .Register<NullsRequest>().Register<NullsItem>().Register<NullsResponse>()
+            .Register<EmptyRequest>().Register<EmptyItem>().Register<EmptyResponse>(),
     };
+
+    // Reads and writes JSON backwards, so that a body read with another codec fails.
+    private sealed class ReversingCodec : IPayloadCodec
+    {
+        public const string CodecName = "reversed-json";
+
+        private static readonly JsonPayloadCodec s_json = new();
+
+        public string Name => CodecName;
+
+        public byte[] Serialize(object value, Type type) => [.. s_json.Serialize(value, type).Reverse()];
+
+        public object? Deserialize(byte[] bytes, Type type) => s_json.Deserialize([.. bytes.Reverse()], type);
+    }
 
     private sealed class Policy : IPayloadServerPolicy
     {
@@ -110,6 +125,56 @@ public class PayloadStreamingTests
             }
         }
         Assert.Equal(format, PayloadEnvelope.ReadFormat(captured.Final.Result));
+    }
+
+    [Theory(DisplayName = "Payload stream: the items and the result are sealed with the codec of the request, not the server's default")]
+    [InlineData(PayloadFormat.Encoded)]
+    [InlineData(PayloadFormat.Encrypted)]
+    public async Task InvokeStreamingAsync_RequestCodec_SealsItemsAndResult(PayloadFormat format)
+    {
+        var options = Options();
+        options.RegisterCodec(new ReversingCodec());
+        var seen = new List<Captured>();
+        var transport = new TamperingTransport(new InProcessTransport(Dispatcher(options)), captured => { seen.Add(captured); return captured; });
+        var connector = new PayloadConnector(new JsonRpcConnector(transport), new PayloadProcessor(options),
+            new PayloadConnectorOptions { Format = format, KeyProvider = () => s_key, Codec = ReversingCodec.CodecName });
+
+        var (items, result) = await CountAsync(connector, 2, $"payload-codec-{format}");
+
+        Assert.Equal([0, 1], items);
+        Assert.Equal(2, result!.Written);
+        var captured = Assert.Single(seen);
+        Assert.All(captured.Items, item => Assert.Equal(ReversingCodec.CodecName, PayloadEnvelope.Read(item.Params!.Value.GetProperty("value")).Codec));
+        Assert.Equal(ReversingCodec.CodecName, PayloadEnvelope.Read(captured.Final.Result).Codec);
+    }
+
+    [Fact(DisplayName = "Payload stream: a null result of an encrypted stream is sealed encrypted too, and opens to null")]
+    public async Task InvokeStreamingAsync_EncryptedNullResult_IsSealedEncrypted()
+    {
+        var seen = new List<Captured>();
+        var items = new List<int>();
+
+        var result = await Connector(tamper: captured => { seen.Add(captured); return captured; })
+            .InvokeStreamingAsync<EmptyItem, EmptyResponse>("Stream.Empty", new EmptyRequest($"payload-null-{Guid.NewGuid():N}"),
+                (item, _) => { items.Add(item.Index); return ValueTask.CompletedTask; });
+
+        Assert.Null(result);
+        Assert.Equal([0], items);
+        Assert.Equal(PayloadFormat.Encrypted, PayloadEnvelope.ReadFormat(Assert.Single(seen).Final.Result));
+    }
+
+    [Fact(DisplayName = "Payload stream: an item that fails to seal is not counted, so the next item still opens at its place")]
+    public void SealItem_FailedItem_IsNotCounted()
+    {
+        var processor = new PayloadProcessor(Options());
+        var request = PayloadEnvelope.Read(processor.WrapRequest(Count, new CountRequest(1, "count-failed"), PayloadFormat.Encrypted, key: s_key, sequence: 1));
+        var sealer = processor.CreateStreamSealer(Count, request, s_key);
+
+        Assert.Throws<InvalidOperationException>(() => sealer.SealItem(null));
+        var item = sealer.SealItem(new CountItem(7));
+
+        Assert.Equal(1, sealer.Count);
+        Assert.Equal(7, processor.CreateStreamOpener(Count, request, s_key).OpenItem<CountItem>(item)!.Index);
     }
 
     [Fact(DisplayName = "Payload stream: an encrypted method that does not stream is answered through the streaming API as a stream of no items")]

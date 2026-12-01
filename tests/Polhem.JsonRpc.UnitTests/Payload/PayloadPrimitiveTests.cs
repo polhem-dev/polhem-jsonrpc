@@ -23,6 +23,22 @@ public class PayloadPrimitiveTests
         Assert.Equal(json, new GzipPayloadCompressor().Decompress(json));
     }
 
+    [Fact(DisplayName = "Gzip: a body with the gzip header that fails to decompress is refused, not read as uncompressed")]
+    public void Gzip_DecompressBrokenGzip_Throws()
+    {
+        byte[] broken = [0x1F, 0x8B, 0xFF, 0xFF, 0x7B, 0x7D];
+
+        Assert.Throws<InvalidDataException>(() => new GzipPayloadCompressor().Decompress(broken));
+    }
+
+    [Fact(DisplayName = "Gzip: a body whose first byte is that of the gzip header but whose second is not is read as it is")]
+    public void Gzip_DecompressFirstHeaderByteOnly_ReturnsItAsIs()
+    {
+        byte[] body = [0x1F, 0x00, 0x7B, 0x7D];
+
+        Assert.Equal(body, new GzipPayloadCompressor().Decompress(body));
+    }
+
     [Fact(DisplayName = "Gzip: a budget larger than the compressor's own limit does not lift that limit")]
     public void Gzip_DecompressWithLargerBudget_KeepsOwnLimit()
     {
