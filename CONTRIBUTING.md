@@ -27,6 +27,10 @@ dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build
   a README no longer shows its region's code, or a translated README shows other code than the English one. CI runs
   both on a pull request that changes only a README, when that README has a C# snippet
   (`.github/scripts/detect-docs-only.sh`).
+- `tests/Polhem.JsonRpc.AotSmoke` is published with Native AOT and run by the `aot` job of `build-ci.yml`. It uses only
+  the packages that set `IsAotCompatible`. A pull request that adds a public path to one of those packages makes the
+  smoke test run that path too: the trim and AOT analyzers pass on code that nothing roots, so only running the
+  published binary shows that the path works.
 - A test method is named `<Method>_<Scenario>_<Expected>` and says what it checks in the `DisplayName` of its `[Fact]`
   or `[Theory]`, which is what xUnit reports. (`System.ComponentModel.DisplayNameAttribute` is not read by xUnit.)
   `TestConventionTests` fails the build's test run when a test breaks either rule.
