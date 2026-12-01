@@ -193,8 +193,9 @@ builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilte
 ```
 
 The items of a streaming method do not pass through `context.Result`. A filter that rewrites results rewrites the
-items too, by setting or wrapping `context.StreamItemSerializer`, or refuses methods that stream; `IJsonRpcFilter`
-says how.
+items too, through `context.StreamItemSerializer`, or refuses methods that stream. With `UsePayload`, place it after
+the payload filter and wrap the function it finds: the payload filter replaces a function set before it, and
+replacing the payload filter's function sends the items of an encrypted call unencrypted. `IJsonRpcFilter` says more.
 
 On the client, HTTP headers belong to the `HttpClient`: add them with a `DelegatingHandler`. To rewrite parameters
 and results on every call, add an `IJsonRpcClientInterceptor` to `JsonRpcClientOptions.Interceptors`. The items of a
@@ -218,7 +219,7 @@ using var http = new HttpClient(new ApiKeyHandler(apiKey) { InnerHandler = new H
 HTTPS protects the connection. When parameters and results must also be protected end to end, or a call must not be
 replayable, add the optional payload packages: `Polhem.JsonRpc.Payload.Server` on the server and
 `Polhem.JsonRpc.Payload.Client` on the client. They carry `params` and `result` in an envelope that is plain JSON, encoded
-(a codec, then gzip for a body of 256 bytes or more) or encrypted (AES-256-CBC with HMAC-SHA256), with an optional
+(a codec, then gzip, by default for a body of 256 bytes or more) or encrypted (AES-256-CBC with HMAC-SHA256), with an optional
 frame that rejects a repeated sequence number.
 
 ```csharp

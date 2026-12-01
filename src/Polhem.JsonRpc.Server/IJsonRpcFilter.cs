@@ -13,7 +13,9 @@ namespace Polhem.JsonRpc.Server;
 /// <see cref="JsonRpcRequestContext.StreamItemSerializer"/> before calling <c>next</c>, or refuses a call whose method
 /// streams (<see cref="JsonRpcMethod.ItemType"/>); otherwise the items go out as the method wrote them. A filter placed
 /// after one that sets <see cref="JsonRpcRequestContext.StreamItemSerializer"/>, such as <c>PayloadFilter</c> in
-/// <c>Polhem.JsonRpc.Payload.Server</c>, wraps the function it finds rather than replacing it.
+/// <c>Polhem.JsonRpc.Payload.Server</c>, wraps the function it finds rather than replacing it: replacing the payload
+/// filter's function sends the items of an encrypted call unencrypted. A filter placed before <c>PayloadFilter</c> has
+/// its function replaced by the payload filter's, so a filter that transforms items runs after it.
 /// </para>
 /// </remarks>
 public interface IJsonRpcFilter

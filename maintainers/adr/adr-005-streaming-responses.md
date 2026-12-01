@@ -10,8 +10,9 @@ does not stream keeps working unchanged against one that does.
 > `text/event-stream` as a streamed call and seals its encrypted result with the direction `0x04`, even for a method
 > that does not stream (decision 7, point 4). `HttpTransport` before 1.3.0 sends the `Accept` header of
 > `HttpClient.DefaultRequestHeaders` on every call, so a client of that age whose `HttpClient` lists
-> `text/event-stream` there fails every encrypted ordinary call against a 1.3.0 server with "HMAC validation failed".
-> Plain and encoded calls are not affected, nor are clients from 1.3.0, which name `Accept` on each request. The
+> `text/event-stream` there fails, against a 1.3.0 server, every encrypted call it sends on its own and whose result it
+> opens, with "HMAC validation failed". Batches, calls whose result is not read, plain and encoded calls, and clients
+> from 1.3.0, which name `Accept` on each request, are not affected. The
 > release notes of 1.3.0 tell such deployments to upgrade the clients first, or to remove the header from them.
 
 ## Context

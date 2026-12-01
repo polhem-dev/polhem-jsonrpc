@@ -33,7 +33,7 @@ shared `IPayloadReplayStore`.
 
 Upgrade this package together with `Polhem.JsonRpc.Server` and the other Polhem.JsonRpc packages, to the same version.
 It accepts any later version of `Polhem.JsonRpc.Server`, so the server package can be upgraded beneath it alone; a
-version of this package from before 1.3.0 under `Polhem.JsonRpc.Server` 1.3.0 does not seal the items of a streaming
-method, which then go out unencrypted.
+version of this package from before 1.3.0, run with `Polhem.JsonRpc.Server` 1.3.0, does not seal the items of a
+streaming method, which then go out unencrypted.
 
 Documentation and samples: https://github.com/polhem-dev/polhem-jsonrpc

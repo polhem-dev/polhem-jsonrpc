@@ -148,8 +148,8 @@ Each of these is pinned by vectors that the Polhem implementation produced befor
 > this package for 1.1.0, then checked with an HMAC computed apart from it and decrypted by polhem-connector-js. They
 > are not regenerated either.
 >
-> Amended (2026-12-02): the vectors added for 1.3.0 were produced by this package as well. The two encrypted stream
-> parts of [ADR-005](adr-005-streaming-responses.md), decision 7
+> Amended (2026-12-02): the vectors added for 1.3.0 were produced by this package as well. The encrypted item and
+> result vectors of [ADR-005](adr-005-streaming-responses.md), decision 7
 > (`PayloadWireVectorTests.AesCbcHmacDecrypt_StreamVector_OpensWithItsBindingOnly`), are opened with a binding the test
 > lays out byte by byte instead of with the package's binding code. The uncompressed encoded envelope of the 1.3.0
 > amendment above (`UncompressedEncodedVector`) carries the JSON inside Polhem's encoded vector, uncompressed, in

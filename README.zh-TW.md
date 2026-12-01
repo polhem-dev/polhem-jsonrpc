@@ -181,8 +181,9 @@ public sealed class ApiKeyFilter(string expectedKey) : IJsonRpcFilter
 builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilter(apiKey)));
 ```
 
-串流方法的項目不會經過 `context.Result`。會改寫結果的 filter，也要設定或包住 `context.StreamItemSerializer`
-來改寫項目，否則就拒絕串流方法；作法見 `IJsonRpcFilter`。
+串流方法的項目不會經過 `context.Result`。會改寫結果的 filter，也要透過 `context.StreamItemSerializer` 改寫項目，
+否則就拒絕串流方法。使用 `UsePayload` 時，請把它排在 payload filter 之後，並包住它找到的函式：payload filter 會取代
+排在它前面的 filter 設的函式，而取代 payload filter 的函式，會讓加密呼叫的項目以明文送出。詳見 `IJsonRpcFilter`。
 
 用戶端的 HTTP header 屬於 `HttpClient` 的事，用 `DelegatingHandler` 加上。要在每次呼叫改寫參數與結果，
 就在 `JsonRpcClientOptions.Interceptors` 加一個 `IJsonRpcClientInterceptor`。串流呼叫的項目只會交給
@@ -205,7 +206,7 @@ using var http = new HttpClient(new ApiKeyHandler(apiKey) { InnerHandler = new H
 
 HTTPS 保護的是連線。若參數與結果還需要端對端保護，或呼叫不得被重放，就加上選用的 payload 套件：伺服器用
 `Polhem.JsonRpc.Payload.Server`，用戶端用 `Polhem.JsonRpc.Payload.Client`。它們把 `params` 與 `result` 放進外殼，外殼可以是一般 JSON、
-編碼（codec 加 gzip，body 達 256 bytes 才壓縮）或加密（AES-256-CBC 加 HMAC-SHA256），並可加上拒絕重複序號的 frame。
+編碼（codec 加 gzip，預設 body 達 256 bytes 才壓縮）或加密（AES-256-CBC 加 HMAC-SHA256），並可加上拒絕重複序號的 frame。
 
 ```csharp
 // 伺服器：金鑰與防重放規則由應用程式提供。

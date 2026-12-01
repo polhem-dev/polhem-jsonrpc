@@ -257,7 +257,7 @@ public sealed class HttpHandlerTests : IAsyncLifetime
         Assert.Equal(123, shared.MaxRequestBodySize);
     }
 
-    // NOTE: the README ("Behind a proxy"), the XML doc of the property and ADR-005 state this value, and it is chosen to
+    // NOTE: the READMEs in both languages ("Behind a proxy"), the XML doc of the property and ADR-005 state this value, and it is chosen to
     // stay under the idle timeouts of common proxies. Change them there too.
     [Fact(DisplayName = "HTTP: by default an event stream writes an SSE comment after 15 seconds without a write")]
     public void StreamKeepAliveInterval_NewOptions_Is15Seconds()
