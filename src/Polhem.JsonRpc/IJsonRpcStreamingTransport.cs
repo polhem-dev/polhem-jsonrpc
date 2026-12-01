@@ -18,7 +18,7 @@ public interface IJsonRpcStreamingTransport : IJsonRpcTransport
     /// Called once for each notification that arrives before the response, in order. The next notification is not
     /// read until the task it returns has completed. A notification is a <see cref="JsonRpcRequest"/> whose
     /// <see cref="JsonRpcRequest.IsNotification"/> is <c>true</c>; the items of a streaming method arrive as
-    /// <c>rpc.item</c>.
+    /// <see cref="JsonRpcStreamItem.Method"/>, read with <see cref="JsonRpcStreamItem.ReadValue"/>.
     /// </param>
     /// <param name="cancellationToken">A token that cancels the call.</param>
     /// <returns>The response, which comes after every notification.</returns>

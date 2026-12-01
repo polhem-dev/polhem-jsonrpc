@@ -356,7 +356,7 @@ public static class JsonRpcSerializer
         }
     }
 
-    private static void WriteId(Utf8JsonWriter writer, JsonRpcId id)
+    internal static void WriteId(Utf8JsonWriter writer, JsonRpcId id)
     {
         switch (id.Kind)
         {

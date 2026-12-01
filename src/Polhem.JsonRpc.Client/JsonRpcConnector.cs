@@ -20,7 +20,6 @@ public sealed class JsonRpcConnector
     private readonly TimeSpan? _timeout;
     private readonly Func<JsonRpcError, Exception?>? _errorMapper;
     private readonly IJsonRpcClientInterceptor[] _interceptors;
-    private const string ItemMethod = "rpc.item";
 
     private long _lastId;
 
@@ -150,28 +149,13 @@ public sealed class JsonRpcConnector
         }
     }
 
-    // NOTE: the name and the shape of an item notification are the server's `JsonRpcStreamState.ItemMethod` and its
-    // params, fixed by ADR-005, decision 2. Other notifications are not for this call to read, and are skipped.
+    // Other notifications are not for this call to read, and are skipped.
     private async ValueTask OnNotificationAsync<TItem>(JsonRpcId id, JsonRpcRequest notification,
         Func<TItem, CancellationToken, ValueTask> onItem, CancellationToken cancellationToken)
     {
-        if (!string.Equals(notification.Method, ItemMethod, StringComparison.Ordinal)) { return; }
-        if (notification.Params is not { ValueKind: JsonValueKind.Object } itemParams
-            || !itemParams.TryGetProperty("id", out var itemId)
-            || !IsId(itemId, id)
-            || !itemParams.TryGetProperty("value", out var value))
-        {
-            throw new JsonException("The server sent an item that does not belong to this call.");
-        }
-        await onItem(ReadValue<TItem>(value)!, cancellationToken).ConfigureAwait(false);
+        if (!string.Equals(notification.Method, JsonRpcStreamItem.Method, StringComparison.Ordinal)) { return; }
+        await onItem(ReadValue<TItem>(JsonRpcStreamItem.ReadValue(notification, id))!, cancellationToken).ConfigureAwait(false);
     }
-
-    private static bool IsId(JsonElement element, JsonRpcId id) => element.ValueKind switch
-    {
-        JsonValueKind.String => id.Kind == JsonRpcIdKind.String && element.ValueEquals(id.StringValue),
-        JsonValueKind.Number => id.Kind == JsonRpcIdKind.Number && element.TryGetInt64(out var number) && number == id.NumberValue,
-        _ => false,
-    };
 
     internal JsonRpcRequest CreateRequest(string method, object? parameters, bool isNotification)
     {

@@ -1,4 +1,3 @@
-using System.Buffers;
 using System.Text.Json;
 using System.Text.Json.Serialization.Metadata;
 
@@ -10,8 +9,6 @@ namespace Polhem.JsonRpc.Server;
 /// </summary>
 internal sealed class JsonRpcStreamState : IDisposable
 {
-    internal const string ItemMethod = "rpc.item";
-
     private readonly IJsonRpcStreamSink _sink;
     private readonly JsonRpcId _id;
     private readonly CancellationTokenSource _cancellation;
@@ -74,7 +71,7 @@ internal sealed class JsonRpcStreamState : IDisposable
             ThrowIfCompleted();
             Token.ThrowIfCancellationRequested();
             var value = ItemSerializer is { } serialize ? serialize(item) : JsonSerializer.SerializeToElement(item, typeInfo);
-            var notification = new JsonRpcRequest(ItemMethod, ItemParams(value));
+            var notification = JsonRpcStreamItem.Create(_id, value);
             try
             {
                 await _sink.WriteAsync(notification, Token).ConfigureAwait(false);
@@ -118,32 +115,5 @@ internal sealed class JsonRpcStreamState : IDisposable
     {
         Failure ??= exception;
         _cancellation.Cancel();
-    }
-
-    private JsonElement ItemParams(JsonElement value)
-    {
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
-        {
-            writer.WriteStartObject();
-            writer.WritePropertyName("id");
-            switch (_id.Kind)
-            {
-                case JsonRpcIdKind.String:
-                    writer.WriteStringValue(_id.StringValue);
-                    break;
-                case JsonRpcIdKind.Number:
-                    writer.WriteNumberValue(_id.NumberValue);
-                    break;
-                default:
-                    writer.WriteNullValue();
-                    break;
-            }
-            writer.WritePropertyName("value");
-            value.WriteTo(writer);
-            writer.WriteEndObject();
-        }
-        using var document = JsonDocument.Parse(buffer.WrittenMemory);
-        return document.RootElement.Clone();
     }
 }
