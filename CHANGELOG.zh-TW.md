@@ -23,6 +23,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 新增
 
+- `JsonRpcStreamItem` 寫出與讀取串流呼叫的 `rpc.item` notification，讓伺服器、用戶端與自訂的 transport 共用同一份定義。
+  線上的位元組不變。
 - `PayloadProcessor.VerifyResult` 檢查呼叫的結果，不讀取值，也不解析型別：檢查格式，加密時再檢查該方法與回應方向的認證。
 
 ### 修正

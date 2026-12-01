@@ -26,6 +26,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ### Added
 
+- `JsonRpcStreamItem` writes and reads the `rpc.item` notification of a streamed call, so the server, the client and a
+  transport of its own share one definition of it. The bytes on the wire do not change.
 - `PayloadProcessor.VerifyResult` checks the result of a call without reading its value or resolving its type: its
   format and, when encrypted, its authentication for the method and the response direction.
 
