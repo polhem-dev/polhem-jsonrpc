@@ -58,7 +58,8 @@ public sealed partial class JsonRpcDispatcher
     // leaves every item as the method wrote it, so an encrypted call would stream in plain text (ADR-005, decision 7).
     // The package ranges let it run under a later server, so the dispatcher refuses streaming methods while it is a filter.
     private const string PayloadServerAssembly = "Polhem.JsonRpc.Payload.Server";
-    private static readonly Version s_itemsSealedSince = new(1, 3);
+    // All four parts, so that 1.3.0.0 compares equal to it: Version(1, 3) leaves the build and revision undefined, below 0.
+    private static readonly Version s_itemsSealedSince = new(1, 3, 0, 0);
 
     internal static string? FindFilterUnawareOfItems(IEnumerable<IJsonRpcFilter> filters) => filters
         .Select(filter => filter.GetType().Assembly.GetName())
