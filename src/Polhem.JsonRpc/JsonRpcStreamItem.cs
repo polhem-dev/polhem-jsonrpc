@@ -19,11 +19,17 @@ public static class JsonRpcStreamItem
     /// <summary>
     /// Creates the notification that carries one item of the call with the given id.
     /// </summary>
-    /// <param name="id">The id of the request the item answers.</param>
+    /// <param name="id">The id of the request the item answers. An id that is neither a string nor a number is written as
+    /// <c>null</c>, which <see cref="ReadValue"/> refuses.</param>
     /// <param name="value">The item.</param>
     /// <returns>The notification.</returns>
+    /// <exception cref="ArgumentException"><paramref name="value"/> holds no JSON value.</exception>
     public static JsonRpcRequest Create(JsonRpcId id, JsonElement value)
     {
+        if (value.ValueKind == JsonValueKind.Undefined)
+        {
+            throw new ArgumentException("The item holds no JSON value.", nameof(value));
+        }
         var buffer = new ArrayBufferWriter<byte>();
         using (var writer = new Utf8JsonWriter(buffer))
         {
@@ -47,6 +53,10 @@ public static class JsonRpcStreamItem
     /// <exception cref="JsonException">
     /// The notification is not an item notification, or its <c>params</c> name another call or hold no <c>value</c>.
     /// </exception>
+    /// <remarks>
+    /// A stream may carry other notifications too. Compare the method with <see cref="Method"/> first and skip the
+    /// notifications of other methods: this method takes any other method for an item the server sent wrong.
+    /// </remarks>
     public static JsonElement ReadValue(JsonRpcRequest notification, JsonRpcId id)
     {
         ArgumentNullException.ThrowIfNull(notification);

@@ -22,6 +22,14 @@ public class JsonRpcStreamItemTests
         Assert.Equal(expected, written);
     }
 
+    [Fact(DisplayName = "Stream item: an item without a JSON value is refused when it is created")]
+    public void Create_UndefinedValue_ThrowsArgumentException()
+    {
+        var error = Assert.Throws<ArgumentException>(() => JsonRpcStreamItem.Create(JsonRpcId.FromNumber(7), default));
+
+        Assert.Equal("value", error.ParamName);
+    }
+
     [Fact(DisplayName = "Stream item: the value of an item of the call is read back")]
     public void ReadValue_ItemOfCall_ReturnsValue()
     {
@@ -32,10 +40,13 @@ public class JsonRpcStreamItemTests
         Assert.Equal(3, value.GetProperty("index").GetInt32());
     }
 
-    [Theory(DisplayName = "Stream item: a notification of another method, of another call, with an id of another JSON kind, or without a value is refused")]
+    [Theory(DisplayName = "Stream item: a notification of another method, of another call, with an id of another JSON kind, a fraction, out of range or null, or without a value is refused")]
     [InlineData("""{"jsonrpc":"2.0","method":"rpc.progress","params":{"id":7,"value":{}}}""")]
     [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":8,"value":{}}}""")]
     [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":"7","value":{}}}""")]
+    [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":7.0,"value":{}}}""")]
+    [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":9223372036854775808,"value":{}}}""")]
+    [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":null,"value":{}}}""")]
     [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":7}}""")]
     [InlineData("""{"jsonrpc":"2.0","method":"rpc.item","params":[7,{}]}""")]
     public void ReadValue_NotAnItemOfCall_ThrowsJsonException(string notification)
