@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Mime;
@@ -14,14 +15,17 @@ namespace Polhem.JsonRpc.Client;
 /// status is not a success, and <see cref="JsonException"/> otherwise.
 /// <para>
 /// A streamed call asks for <c>text/event-stream</c> and reads the event stream as it arrives, within
-/// <see cref="MaxStreamEventSize"/>, <see cref="MaxStreamSize"/> and <see cref="StreamIdleTimeout"/>. A limit that is
-/// reached ends the HTTP request, which cancels the call on the server too. The properties are read at the start of
-/// each call.
+/// <see cref="MaxStreamEventSize"/>, <see cref="MaxStreamSize"/> and <see cref="StreamIdleTimeout"/>. A server that
+/// answers a streamed call with JSON instead is held to <see cref="MaxStreamEventSize"/> and
+/// <see cref="StreamIdleTimeout"/> as well, because <see cref="HttpClient"/> buffers and times none of a body read as it
+/// arrives. A limit that is reached ends the HTTP request, which cancels the call on the server too. The properties are
+/// read at the start of each call.
 /// </para>
 /// </remarks>
 public sealed class HttpTransport : IJsonRpcStreamingTransport
 {
     private const string EventStreamMediaType = "text/event-stream";
+    private const int AnswerReadSize = 16 * 1024;
 
     private readonly HttpClient _httpClient;
     private readonly Uri? _endpoint;
@@ -43,6 +47,7 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
 
     /// <summary>
     /// Gets or sets the largest event of a stream, items and the final response alike, in bytes. The default is 4 MiB.
+    /// It also bounds the body of a JSON answer to a streamed call.
     /// </summary>
     /// <remarks>
     /// A larger event raises <see cref="InvalidDataException"/>. The reader stops at the limit, before the end of the
@@ -73,8 +78,9 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
     }
 
     /// <summary>
-    /// Gets or sets how long a stream may go without any data, keep-alive comments included, before the connection
-    /// counts as lost, or <c>null</c> to wait as long as the call may last. The default is 60 seconds.
+    /// Gets or sets how long a stream, or a JSON answer to a streamed call, may go without any data, keep-alive comments
+    /// included, before the connection counts as lost, or <c>null</c> to wait as long as the call may last. The default
+    /// is 60 seconds.
     /// </summary>
     /// <remarks>
     /// A stream that stays silent longer raises <see cref="TimeoutException"/>. The time the caller's callback takes is
@@ -109,8 +115,8 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
 
     /// <inheritdoc/>
     /// <exception cref="ArgumentException"><paramref name="request"/> is a notification.</exception>
-    /// <exception cref="InvalidDataException">An event, or the stream, is larger than its limit.</exception>
-    /// <exception cref="TimeoutException">The stream carried no data for <see cref="StreamIdleTimeout"/>.</exception>
+    /// <exception cref="InvalidDataException">An event, the stream, or a JSON answer is larger than its limit.</exception>
+    /// <exception cref="TimeoutException">The stream, or a JSON answer, carried no data for <see cref="StreamIdleTimeout"/>.</exception>
     public async Task<JsonRpcResponse> SendStreamingAsync(
         JsonRpcRequest request,
         Func<JsonRpcRequest, CancellationToken, ValueTask> onNotification,
@@ -133,7 +139,7 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
         if (!string.Equals(response.Content.Headers.ContentType?.MediaType, EventStreamMediaType, StringComparison.OrdinalIgnoreCase))
         {
             // A method that does not stream, or a call refused before it ran, is answered with JSON.
-            var responses = await ReadResponsesAsync(response, cancellationToken).ConfigureAwait(false);
+            var responses = ParseResponses(response, await ReadAnswerAsync(response, cancellationToken).ConfigureAwait(false));
             return responses.Count == 0
                 ? throw new JsonException("The server did not answer the request.")
                 : Single(responses);
@@ -164,7 +170,7 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
                 }
                 catch (OperationCanceledException) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
                 {
-                    throw new TimeoutException($"The event stream carried no data for {idleTimeout}, longer than HttpTransport.StreamIdleTimeout.");
+                    throw StreamIdle(idleTimeout);
                 }
 
                 if (data is null) { throw new JsonException("The event stream ended before the final response."); }
@@ -181,6 +187,45 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
             if (idleTimeout is { } timeout) { idle.CancelAfter(timeout); }
         }
     }
+
+    // A streamed call is sent with ResponseHeadersRead, so HttpClient neither buffers nor times a JSON answer to it.
+    // The answer is held to the limits of one event of a stream instead.
+    private async Task<byte[]> ReadAnswerAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+    {
+        var maxSize = _maxStreamEventSize;
+        var idleTimeout = _streamIdleTimeout;
+        using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+        var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
+        await using (body.ConfigureAwait(false))
+        {
+            var buffer = new ArrayBufferWriter<byte>();
+            while (true)
+            {
+                if (idleTimeout is { } timeout) { idle.CancelAfter(timeout); }
+                int read;
+                try
+                {
+                    // Sliced, because GetMemory may hand out more than it was asked for, and a read past the limit should
+                    // stay small.
+                    read = await body.ReadAsync(buffer.GetMemory(AnswerReadSize)[..AnswerReadSize], idle.Token).ConfigureAwait(false);
+                }
+                catch (OperationCanceledException) when (idle.IsCancellationRequested && !cancellationToken.IsCancellationRequested)
+                {
+                    throw StreamIdle(idleTimeout);
+                }
+
+                if (read == 0) { return buffer.WrittenSpan.ToArray(); }
+                buffer.Advance(read);
+                if (buffer.WrittenCount > maxSize)
+                {
+                    throw new InvalidDataException($"The JSON answer to a streamed call is larger than HttpTransport.MaxStreamEventSize ({maxSize} bytes).");
+                }
+            }
+        }
+    }
+
+    private static TimeoutException StreamIdle(TimeSpan? idleTimeout) =>
+        new($"The answer to a streamed call carried no data for {idleTimeout}, longer than HttpTransport.StreamIdleTimeout.");
 
     // An event holds one JSON-RPC message: a notification, or the final response.
     private static JsonRpcResponse? ReadMessage(byte[] data, out JsonRpcRequest? notification)
@@ -228,8 +273,10 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
     }
 
     private static async Task<IReadOnlyList<JsonRpcResponse>> ReadResponsesAsync(HttpResponseMessage response, CancellationToken cancellationToken)
+        => ParseResponses(response, await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false));
+
+    private static IReadOnlyList<JsonRpcResponse> ParseResponses(HttpResponseMessage response, byte[] bytes)
     {
-        var bytes = await response.Content.ReadAsByteArrayAsync(cancellationToken).ConfigureAwait(false);
         if (response.StatusCode == HttpStatusCode.NoContent || bytes.Length == 0)
         {
             response.EnsureSuccessStatusCode();

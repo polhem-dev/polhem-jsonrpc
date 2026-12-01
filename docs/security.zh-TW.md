@@ -98,8 +98,8 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 
 | 防護 | 位置 |
 |------|------|
-| 用戶端限制單一 event 與整條串流的大小。一行若會超過上限，用戶端不等這一行結束就拒絕。 | `HttpTransport.MaxStreamEventSize`、`HttpTransport.MaxStreamSize` |
-| 一段時間完全沒有資料（含 keep-alive 註解）的串流視為斷線，用戶端會中止請求，伺服器端的方法也隨之取消。 | `HttpTransport.StreamIdleTimeout` |
+| 用戶端限制單一 event 與整條串流的大小。一行若會超過上限，用戶端不等這一行結束就拒絕。伺服器若以 JSON 回覆串流呼叫，這個 JSON 也受單一 event 的上限約束。 | `HttpTransport.MaxStreamEventSize`、`HttpTransport.MaxStreamSize` |
+| 一段時間完全沒有資料（含 keep-alive 註解）的串流，或串流呼叫收到的 JSON 回覆，視為斷線，用戶端會中止請求，伺服器端的方法也隨之取消。 | `HttpTransport.StreamIdleTimeout` |
 | 串流裡帶 id 的請求會被拒絕，因為伺服器不能呼叫用戶端；指向其他請求的項目也會被拒絕。 | `HttpTransport`、`JsonRpcConnector` |
 | 加密呼叫的每個項目也會加密，HMAC 涵蓋請求的摘要、項目序號與 method。項目被丟棄、重複、調換，或從其他請求的串流移入，都無法開啟。 | `PayloadStreamSealer`、`PayloadStreamOpener`、ADR-005 決策 7 |
 | 結束加密串流的結果綁定項目數量。串流被截短，或以其他呼叫、一般呼叫的結果收尾，都無法開啟。 | ADR-005 決策 7 |
@@ -118,7 +118,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 - **自訂傳輸層**要自己設定 `JsonRpcTransportInfo.Kind`，預設值是 HTTP。
 - **header 值。** 同名的多個 header 會以逗號合併（`JsonRpcTransportInfo.Headers`）；預期單一值的程式（例如 token）應拒絕含逗號的值。
 - **用戶端的回應大小。** HTTP 傳輸層會讀取整個一般回應；請以 `HttpClient.MaxResponseContentBufferSize` 限制。
-  串流另有自己的上限。
+  串流呼叫另有自己的上限，串流呼叫收到的 JSON 回覆也受這些上限約束。
 - **長時間的連線。** 伺服器不限制方法寫出的項目數，因為項目由它自己的程式產生。請以主機的連線上限或 rate limiting
   限制同時開啟的串流數。
 - **proxy 與壓縮。** 會緩衝回應的 proxy 會把所有項目扣到最後才送出，response 壓縮也一樣。請設定 proxy 直接轉送

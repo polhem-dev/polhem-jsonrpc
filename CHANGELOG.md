@@ -7,6 +7,14 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Fixed
+
+- `HttpTransport` holds a JSON answer to a streamed call to `MaxStreamEventSize` and `StreamIdleTimeout`. It read such
+  an answer whole and without a time limit, so a server could make `InvokeStreamingAsync` take any amount of memory, or
+  wait forever, by answering with JSON instead of a stream.
+- The event stream reader skips a byte order mark that arrives over more than one read. It skipped one only when the
+  first read held all three bytes, and otherwise dropped the first event.
+
 ## [1.3.0] - 2026-11-28
 
 ### Added

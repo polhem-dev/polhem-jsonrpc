@@ -7,6 +7,13 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ## [Unreleased]
 
+### 修正
+
+- `HttpTransport` 對串流呼叫收到的 JSON 回覆套用 `MaxStreamEventSize` 與 `StreamIdleTimeout`。原本會讀完整個回覆、
+  也沒有時間上限，伺服器只要以 JSON 而不是串流回覆，就能讓 `InvokeStreamingAsync` 用掉任意多的記憶體，或一直等下去。
+- event stream 的讀取端可以跳過分成多次讀到的 byte order mark。原本只在第一次讀取就包含完整三個 bytes 時才跳過，
+  否則會丟掉第一個事件。
+
 ## [1.3.0] - 2026-11-28
 
 ### 新增

@@ -19,7 +19,8 @@ public sealed class EventStreamReadingTests
     private static JsonRpcRequest Request() => new("Stream.Count", null, JsonRpcId.FromNumber(1));
 
     // Serves the bytes as an event stream, a few bytes per read, so that lines and line endings fall across reads.
-    private sealed class EventStreamHandler(Func<Stream> body) : HttpMessageHandler
+    private sealed class EventStreamHandler(Func<Stream> body, string mediaType = "text/event-stream",
+        HttpStatusCode status = HttpStatusCode.OK) : HttpMessageHandler
     {
         public string? Accept { get; private set; }
 
@@ -27,9 +28,39 @@ public sealed class EventStreamReadingTests
         {
             Accept = request.Headers.Accept.ToString();
             var content = new StreamContent(body());
-            content.Headers.ContentType = new MediaTypeHeaderValue("text/event-stream");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = content });
+            content.Headers.ContentType = new MediaTypeHeaderValue(mediaType);
+            return Task.FromResult(new HttpResponseMessage(status) { Content = content });
         }
+    }
+
+    // Sends its first bytes, then nothing more until the read is cancelled.
+    private sealed class StallingStream(byte[] first) : Stream
+    {
+        private bool _sent;
+
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken = default)
+        {
+            if (!_sent)
+            {
+                _sent = true;
+                first.CopyTo(buffer);
+                return first.Length;
+            }
+            await Task.Delay(Timeout.Infinite, cancellationToken);
+            return 0;
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() { }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     }
 
     private sealed class TrickleStream(byte[] bytes, int bytesPerRead) : Stream
@@ -91,8 +122,11 @@ public sealed class EventStreamReadingTests
     private static HttpTransport Transport(string body, int bytesPerRead = 3) =>
         Transport(() => new TrickleStream(Encoding.UTF8.GetBytes(body), bytesPerRead));
 
-    private static HttpTransport Transport(Func<Stream> body) =>
-        new(new HttpClient(new EventStreamHandler(body)) { BaseAddress = new Uri("http://localhost/") });
+    private static HttpTransport Transport(Func<Stream> body, string mediaType = "text/event-stream",
+        HttpStatusCode status = HttpStatusCode.OK) =>
+        new(new HttpClient(new EventStreamHandler(body, mediaType, status)) { BaseAddress = new Uri("http://localhost/") });
+
+    private static HttpTransport JsonTransport(Func<Stream> body) => Transport(body, "application/json");
 
     private static async Task<(List<JsonRpcRequest> Notifications, JsonRpcResponse Response)> ReadAsync(HttpTransport transport)
     {
@@ -143,12 +177,28 @@ public sealed class EventStreamReadingTests
         Assert.Equal(2, response.Result!.Value.GetProperty("written").GetInt32());
     }
 
-    [Fact(DisplayName = "Event stream: a byte order mark at the start of the stream is skipped")]
-    public async Task SendStreamingAsync_ByteOrderMark_IsSkipped()
+    [Theory(DisplayName = "Event stream: a byte order mark at the start of the stream is skipped, whatever the reads split")]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(64)]
+    public async Task SendStreamingAsync_ByteOrderMark_IsSkipped(int bytesPerRead)
     {
-        var (_, response) = await ReadAsync(Transport($"﻿data: {Final}\n\n"));
+        byte[] body = [0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes($"data: {Item0}\n\ndata: {Final}\n\n")];
 
+        var (notifications, response) = await ReadAsync(Transport(() => new TrickleStream(body, bytesPerRead)));
+
+        Assert.Single(notifications);
         Assert.Equal(JsonRpcId.FromNumber(1), response.Id);
+    }
+
+    [Fact(DisplayName = "Event stream: a byte order mark after the start of the stream is not skipped")]
+    public async Task SendStreamingAsync_LaterByteOrderMark_IsKept()
+    {
+        byte[] body = [.. Encoding.UTF8.GetBytes($"data: {Item0}\n\n"), 0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes($"data: {Final}\n\n")];
+
+        // The mark starts the name of the second line, so that line is not a data line and the stream has no final response.
+        await Assert.ThrowsAsync<JsonException>(() => ReadAsync(Transport(() => new TrickleStream(body, 1))));
     }
 
     [Fact(DisplayName = "Event stream: the final response ends the call, whatever the stream sends after it")]
@@ -226,6 +276,69 @@ public sealed class EventStreamReadingTests
         await Assert.ThrowsAsync<InvalidDataException>(() => ReadAsync(transport));
     }
 
+    [Fact(DisplayName = "Event stream: a stream exactly MaxStreamSize long is read")]
+    public async Task SendStreamingAsync_StreamAtLimit_IsRead()
+    {
+        var body = $"data: {Final}\n\n";
+        var transport = Transport(body);
+        transport.MaxStreamSize = Encoding.UTF8.GetByteCount(body);
+
+        var (_, response) = await ReadAsync(transport);
+
+        Assert.Equal(JsonRpcId.FromNumber(1), response.Id);
+    }
+
+    [Fact(DisplayName = "Event stream: an event stream with a status that is not a success is refused")]
+    public async Task SendStreamingAsync_EventStreamWithErrorStatus_ThrowsHttpRequestException()
+    {
+        var transport = Transport(() => new MemoryStream(Encoding.UTF8.GetBytes($"data: {Final}\n\n")),
+            status: HttpStatusCode.InternalServerError);
+
+        await Assert.ThrowsAsync<HttpRequestException>(() => ReadAsync(transport));
+    }
+
+    [Fact(DisplayName = "Event stream: a JSON answer to a streamed call is read as the final response")]
+    public async Task SendStreamingAsync_JsonAnswer_IsTheResponse()
+    {
+        var (notifications, response) = await ReadAsync(JsonTransport(() => new TrickleStream(Encoding.UTF8.GetBytes(Final), 7)));
+
+        Assert.Empty(notifications);
+        Assert.Equal(2, response.Result!.Value.GetProperty("written").GetInt32());
+    }
+
+    [Fact(DisplayName = "Event stream: a JSON answer exactly MaxStreamEventSize long is read")]
+    public async Task SendStreamingAsync_JsonAnswerAtLimit_IsRead()
+    {
+        var transport = JsonTransport(() => new MemoryStream(Encoding.UTF8.GetBytes(Final)));
+        transport.MaxStreamEventSize = Final.Length;
+
+        var (_, response) = await ReadAsync(transport);
+
+        Assert.Equal(JsonRpcId.FromNumber(1), response.Id);
+    }
+
+    [Fact(DisplayName = "Event stream: a JSON answer longer than MaxStreamEventSize is refused before its end arrives")]
+    public async Task SendStreamingAsync_EndlessJsonAnswer_StopsAtLimit()
+    {
+        var stream = new EndlessLineStream();
+        var transport = JsonTransport(() => stream);
+        transport.MaxStreamEventSize = 64 * 1024;
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ReadAsync(transport)).WaitAsync(TimeSpan.FromSeconds(30));
+
+        Assert.Contains("MaxStreamEventSize", error.Message, StringComparison.Ordinal);
+        Assert.True(stream.Delivered <= (64 + 16) * 1024 + 6, $"Read {stream.Delivered} bytes.");
+    }
+
+    [Fact(DisplayName = "Event stream: a JSON answer silent for longer than StreamIdleTimeout fails with TimeoutException")]
+    public async Task SendStreamingAsync_StalledJsonAnswer_ThrowsTimeout()
+    {
+        var transport = JsonTransport(() => new StallingStream(Encoding.UTF8.GetBytes(Final[..10])));
+        transport.StreamIdleTimeout = TimeSpan.FromMilliseconds(200);
+
+        await Assert.ThrowsAsync<TimeoutException>(() => ReadAsync(transport)).WaitAsync(TimeSpan.FromSeconds(30));
+    }
+
     [Fact(DisplayName = "Event stream: a streamed call asks for both JSON and an event stream")]
     public async Task SendStreamingAsync_Request_AcceptsJsonAndEventStream()
     {
@@ -266,6 +379,24 @@ public sealed class EventStreamReadingTests
         await connector.InvokeStreamingAsync<CountItem, CountResponse>("Stream.Count", null, (item, _) => { items.Add(item.Index); return ValueTask.CompletedTask; });
 
         Assert.Equal([0], items);
+    }
+
+    [Fact(DisplayName = "Client: the token an item reaches its callback with is cancelled with the caller's token")]
+    public async Task InvokeStreamingAsync_ItemToken_FollowsCallerToken()
+    {
+        var connector = new JsonRpcConnector(Transport($"data: {Item0}\n\ndata: {Final}\n\n"));
+        using var caller = new CancellationTokenSource();
+        var cancelledInCallback = false;
+
+        // The callback cancels the caller's token and reads its own, so the token it was handed must follow the caller's.
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            connector.InvokeStreamingAsync<CountItem, CountResponse>("Stream.Count", null, async (_, token) =>
+            {
+                await caller.CancelAsync();
+                cancelledInCallback = token.IsCancellationRequested;
+            }, caller.Token));
+
+        Assert.True(cancelledInCallback);
     }
 
     [Theory(DisplayName = "Client: an item that names another request, or has no id or value, is refused")]
