@@ -16,10 +16,10 @@ namespace Polhem.JsonRpc.Client;
 /// <para>
 /// A streamed call asks for <c>text/event-stream</c> and reads the event stream as it arrives, within
 /// <see cref="MaxStreamEventSize"/>, <see cref="MaxStreamSize"/> and <see cref="StreamIdleTimeout"/>. A server that
-/// answers a streamed call with JSON instead is held to <see cref="MaxStreamEventSize"/> and
-/// <see cref="StreamIdleTimeout"/> as well, because <see cref="HttpClient"/> buffers and times none of a body read as it
-/// arrives. A limit that is reached ends the HTTP request, which cancels the call on the server too. The properties are
-/// read at the start of each call.
+/// answers a streamed call with JSON instead is held to the same limits, as a stream of one event, because
+/// <see cref="HttpClient"/> buffers and times none of a body read as it arrives. A limit that is reached ends the HTTP
+/// request, which cancels the call on the server too. The properties are read when the answer to a call starts to
+/// arrive.
 /// </para>
 /// </remarks>
 public sealed class HttpTransport : IJsonRpcStreamingTransport
@@ -64,7 +64,8 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
     }
 
     /// <summary>
-    /// Gets or sets the most bytes one stream may hold, or <c>null</c> for no limit. The default is 64 MiB.
+    /// Gets or sets the most bytes one stream may hold, or <c>null</c> for no limit. The default is 64 MiB. It also
+    /// bounds the body of a JSON answer to a streamed call, when it is smaller than <see cref="MaxStreamEventSize"/>.
     /// </summary>
     /// <remarks>A longer stream raises <see cref="InvalidDataException"/>.</remarks>
     public long? MaxStreamSize
@@ -189,10 +190,11 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
     }
 
     // A streamed call is sent with ResponseHeadersRead, so HttpClient neither buffers nor times a JSON answer to it.
-    // The answer is held to the limits of one event of a stream instead.
+    // The answer is held to the limits of a stream that holds one event instead.
     private async Task<byte[]> ReadAnswerAsync(HttpResponseMessage response, CancellationToken cancellationToken)
     {
-        var maxSize = _maxStreamEventSize;
+        var maxSize = _maxStreamSize is { } streamSize && streamSize < _maxStreamEventSize ? (int)streamSize : _maxStreamEventSize;
+        var limitName = maxSize == _maxStreamEventSize ? nameof(MaxStreamEventSize) : nameof(MaxStreamSize);
         var idleTimeout = _streamIdleTimeout;
         using var idle = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         var body = await response.Content.ReadAsStreamAsync(cancellationToken).ConfigureAwait(false);
@@ -218,7 +220,7 @@ public sealed class HttpTransport : IJsonRpcStreamingTransport
                 buffer.Advance(read);
                 if (buffer.WrittenCount > maxSize)
                 {
-                    throw new InvalidDataException($"The JSON answer to a streamed call is larger than HttpTransport.MaxStreamEventSize ({maxSize} bytes).");
+                    throw new InvalidDataException($"The JSON answer to a streamed call is larger than HttpTransport.{limitName} ({maxSize} bytes).");
                 }
             }
         }

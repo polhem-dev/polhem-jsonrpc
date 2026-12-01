@@ -7,11 +7,16 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+### Security
+
+- `HttpTransport` holds a JSON answer to a streamed call to the limits of a stream: `MaxStreamEventSize` (or
+  `MaxStreamSize` when smaller) and `StreamIdleTimeout`. It read such an answer whole, with no limit but
+  `JsonRpcClientOptions.Timeout`, so a server could make `InvokeStreamingAsync` take any amount of memory, or wait as
+  long as the call may last, by answering with JSON instead of a stream. A method that does not stream, called with
+  `InvokeStreamingAsync`, now fails with `InvalidDataException` when its answer is larger than 4 MiB by default.
+
 ### Fixed
 
-- `HttpTransport` holds a JSON answer to a streamed call to `MaxStreamEventSize` and `StreamIdleTimeout`. It read such
-  an answer whole and without a time limit, so a server could make `InvokeStreamingAsync` take any amount of memory, or
-  wait forever, by answering with JSON instead of a stream.
 - The event stream reader skips a byte order mark that arrives over more than one read. It skipped one only when the
   first read held all three bytes, and otherwise dropped the first event.
 

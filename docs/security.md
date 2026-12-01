@@ -99,7 +99,7 @@ A streamed call keeps a connection open while the method writes, and the client 
 
 | Protection | Where |
 |------------|-------|
-| The client limits the size of one event and of the whole stream. It refuses a line that would pass the limit before the end of the line arrives. A server that answers a streamed call with JSON instead is held to the limit of one event. | `HttpTransport.MaxStreamEventSize`, `HttpTransport.MaxStreamSize` |
+| The client limits the size of one event and of the whole stream. It refuses a line that would pass the limit before the end of the line arrives. A server that answers a streamed call with JSON instead is held to the same limits, as a stream of one event. | `HttpTransport.MaxStreamEventSize`, `HttpTransport.MaxStreamSize` |
 | A stream, or a JSON answer to a streamed call, that carries no data for a while, keep-alive comments included, counts as lost. The client aborts the request, which cancels the method on the server. | `HttpTransport.StreamIdleTimeout` |
 | The client refuses a request with an id inside a stream, because the server cannot call the client. It also refuses an item that names another request. | `HttpTransport`, `JsonRpcConnector` |
 | Every item of an encrypted call is encrypted too. Its HMAC covers the digest of the request, the item's sequence number and the method. An item that is dropped, repeated, reordered or moved in from the stream of another request fails to open. | `PayloadStreamSealer`, `PayloadStreamOpener`, ADR-005 decision 7 |

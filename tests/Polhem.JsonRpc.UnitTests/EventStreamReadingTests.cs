@@ -192,6 +192,15 @@ public sealed class EventStreamReadingTests
         Assert.Equal(JsonRpcId.FromNumber(1), response.Id);
     }
 
+    [Fact(DisplayName = "Event stream: the first bytes of a byte order mark followed by other bytes are kept as part of the first line")]
+    public async Task SendStreamingAsync_PartialByteOrderMark_IsKept()
+    {
+        byte[] body = [0xEF, 0xBB, .. Encoding.UTF8.GetBytes($"data: {Final}\n\n")];
+
+        // Kept, the two bytes start the name of the line, which is then no data line, and no final response comes.
+        await Assert.ThrowsAsync<JsonException>(() => ReadAsync(Transport(() => new TrickleStream(body, 1))));
+    }
+
     [Fact(DisplayName = "Event stream: a byte order mark after the start of the stream is not skipped")]
     public async Task SendStreamingAsync_LaterByteOrderMark_IsKept()
     {
@@ -330,6 +339,30 @@ public sealed class EventStreamReadingTests
 
         Assert.Contains("MaxStreamEventSize", error.Message, StringComparison.Ordinal);
         Assert.True(stream.Delivered <= (64 + 16) * 1024 + 6, $"Read {stream.Delivered} bytes.");
+    }
+
+    [Fact(DisplayName = "Event stream: a JSON answer longer than a MaxStreamSize below MaxStreamEventSize is refused")]
+    public async Task SendStreamingAsync_JsonAnswerPassesStreamLimit_ThrowsInvalidData()
+    {
+        var transport = JsonTransport(() => new MemoryStream(Encoding.UTF8.GetBytes(Final)));
+        transport.MaxStreamSize = Final.Length - 1;
+
+        var error = await Assert.ThrowsAsync<InvalidDataException>(() => ReadAsync(transport));
+
+        Assert.Contains("MaxStreamSize", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact(DisplayName = "Event stream: a caller that cancels while a JSON answer is silent gets a cancellation, not a timeout")]
+    public async Task SendStreamingAsync_CallerCancelsStalledJsonAnswer_ThrowsCanceled()
+    {
+        var transport = JsonTransport(() => new StallingStream(Encoding.UTF8.GetBytes(Final[..10])));
+        transport.StreamIdleTimeout = TimeSpan.FromSeconds(30);
+        using var caller = new CancellationTokenSource(TimeSpan.FromMilliseconds(200));
+
+        var error = await Assert.ThrowsAnyAsync<Exception>(() =>
+            transport.SendStreamingAsync(Request(), (_, _) => ValueTask.CompletedTask, caller.Token)).WaitAsync(TimeSpan.FromSeconds(10));
+
+        Assert.IsAssignableFrom<OperationCanceledException>(error);
     }
 
     [Fact(DisplayName = "Event stream: a JSON answer silent for longer than StreamIdleTimeout fails with TimeoutException")]
