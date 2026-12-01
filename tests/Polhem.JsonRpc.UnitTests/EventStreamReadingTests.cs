@@ -392,6 +392,19 @@ public sealed class EventStreamReadingTests
             .SendStreamingAsync(new JsonRpcRequest("Stream.Count", null), (_, _) => ValueTask.CompletedTask));
     }
 
+    // NOTE: the README ("Limits on the client"), the XML docs of the properties and ADR-005, decision 8, state these
+    // values. Change them there too.
+    [Fact(DisplayName = "Event stream: by default an event may hold 4 MiB, a stream 64 MiB, and a stream may go 60 seconds without data")]
+    public void Limits_NewTransport_AreTheDocumentedDefaults()
+    {
+        using var http = new HttpClient();
+        var transport = new HttpTransport(http);
+
+        Assert.Equal(4 * 1024 * 1024, transport.MaxStreamEventSize);
+        Assert.Equal(64L * 1024 * 1024, transport.MaxStreamSize);
+        Assert.Equal(TimeSpan.FromSeconds(60), transport.StreamIdleTimeout);
+    }
+
     [Theory(DisplayName = "Event stream: a limit of zero or less is refused")]
     [InlineData(0)]
     [InlineData(-1)]
