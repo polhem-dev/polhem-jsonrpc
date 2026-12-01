@@ -192,8 +192,13 @@ public sealed class ApiKeyFilter(string expectedKey) : IJsonRpcFilter
 builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilter(apiKey)));
 ```
 
+The items of a streaming method do not pass through `context.Result`. A filter that rewrites results rewrites the
+items too, by setting or wrapping `context.StreamItemSerializer`, or refuses methods that stream; `IJsonRpcFilter`
+says how.
+
 On the client, HTTP headers belong to the `HttpClient`: add them with a `DelegatingHandler`. To rewrite parameters
-and results on every call, add an `IJsonRpcClientInterceptor` to `JsonRpcClientOptions.Interceptors`.
+and results on every call, add an `IJsonRpcClientInterceptor` to `JsonRpcClientOptions.Interceptors`. The items of a
+streamed call reach only the callback of `InvokeStreamingAsync`, not the interceptors.
 
 ```csharp
 public sealed class ApiKeyHandler(string key) : DelegatingHandler

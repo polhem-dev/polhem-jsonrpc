@@ -181,8 +181,12 @@ public sealed class ApiKeyFilter(string expectedKey) : IJsonRpcFilter
 builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilter(apiKey)));
 ```
 
+串流方法的項目不會經過 `context.Result`。會改寫結果的 filter，也要設定或包住 `context.StreamItemSerializer`
+來改寫項目，否則就拒絕串流方法；作法見 `IJsonRpcFilter`。
+
 用戶端的 HTTP header 屬於 `HttpClient` 的事，用 `DelegatingHandler` 加上。要在每次呼叫改寫參數與結果，
-就在 `JsonRpcClientOptions.Interceptors` 加一個 `IJsonRpcClientInterceptor`。
+就在 `JsonRpcClientOptions.Interceptors` 加一個 `IJsonRpcClientInterceptor`。串流呼叫的項目只會交給
+`InvokeStreamingAsync` 的 callback，不會經過 interceptor。
 
 ```csharp
 public sealed class ApiKeyHandler(string key) : DelegatingHandler
