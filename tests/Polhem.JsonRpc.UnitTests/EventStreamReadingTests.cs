@@ -195,10 +195,12 @@ public sealed class EventStreamReadingTests
     [Fact(DisplayName = "Event stream: a byte order mark after the start of the stream is not skipped")]
     public async Task SendStreamingAsync_LaterByteOrderMark_IsKept()
     {
-        byte[] body = [.. Encoding.UTF8.GetBytes($"data: {Item0}\n\n"), 0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes($"data: {Final}\n\n")];
+        var first = Encoding.UTF8.GetBytes($"data: {Item0}\n\n");
+        byte[] body = [.. first, 0xEF, 0xBB, 0xBF, .. Encoding.UTF8.GetBytes($"data: {Final}\n\n")];
 
-        // The mark starts the name of the second line, so that line is not a data line and the stream has no final response.
-        await Assert.ThrowsAsync<JsonException>(() => ReadAsync(Transport(() => new TrickleStream(body, 1))));
+        // The second read starts with the mark, so a reader that skipped one at the start of any read would find the
+        // final response. Kept, the mark starts the name of the line, which is then no data line, and no final response comes.
+        await Assert.ThrowsAsync<JsonException>(() => ReadAsync(Transport(() => new TrickleStream(body, first.Length))));
     }
 
     [Fact(DisplayName = "Event stream: the final response ends the call, whatever the stream sends after it")]
