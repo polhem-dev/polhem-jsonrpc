@@ -25,7 +25,8 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", new AddRequest 
   the sample: with it, any client id's key can be derived. A real client receives only its own session's key from the
   server; see the notes of [PayloadQuickStart.Server](../PayloadQuickStart.Server/README.md).
 - `PayloadConnector` (package `Polhem.JsonRpc.Payload.Client`) is called like `JsonRpcConnector`. For each call it
-  serializes, compresses, frames and encrypts the parameters, and reverses it for the result.
+  serializes the parameters, compresses them when they are long enough, frames and encrypts them, and reverses it for
+  the result.
 - The method name and the direction are covered by the HMAC, so an encrypted request cannot be sent to another method,
   nor a result sent back as a request.
 - `InvokeStreamingAsync<CountdownItem, CountdownResponse>` reads `Calculator.Countdown` as a stream. Each item is opened

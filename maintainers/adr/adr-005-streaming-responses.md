@@ -6,6 +6,15 @@
 [ADR-003](adr-003-bind-method-into-payload-hmac.md). The wire format only gains new forms; a client or a server that
 does not stream keeps working unchanged against one that does.
 
+> Amended (2026-12-02): an older client can be affected. A server from 1.3.0 takes a call whose `Accept` header includes
+> `text/event-stream` as a streamed call and seals its encrypted result with the direction `0x04`, even for a method
+> that does not stream (decision 7, point 4). `HttpTransport` before 1.3.0 sends the `Accept` header of
+> `HttpClient.DefaultRequestHeaders` on every call, so a client of that age whose `HttpClient` lists
+> `text/event-stream` there fails, against a 1.3.0 server, every encrypted call it sends on its own and whose result it
+> opens, with "HMAC validation failed". Batches, calls whose result is not read, plain and encoded calls, and clients
+> from 1.3.0, which name `Accept` on each request, are not affected. The
+> release notes of 1.3.0 tell such deployments to upgrade the clients first, or to remove the header from them.
+
 ## Context
 
 The Polhem framework plans an AI assistant whose model, server tools and approval rules stay on the server, with the
@@ -292,6 +301,14 @@ the limit. `InProcessTransport` has no wire and applies none of the byte limits 
 - Each encrypted item pays the cost of a whole payload: compression, an IV, padding, an HMAC and Base64. A few bytes of
   text become roughly 150 to 200. The protocol does not try to avoid that; an application that streams small pieces
   should merge them, for example every 30 to 50 milliseconds.
+
+  > Amended (2026-12-02): since 1.3.0 an item shorter than `GzipPayloadCompressor.MinBytesToCompress` is not
+  > compressed ([ADR-002](adr-002-payload-packages.md), decision 2, amended for 1.3.0); it still pays for the IV,
+  > padding, HMAC and Base64. Merging items has a second reason: each encrypted item is sent on its own, so its length
+  > is visible in steps of the 16-byte AES block, and TLS shows the length of each event as well. A stream of short
+  > pieces, such as a model writing a reply, shows the length of each piece; see the
+  > [known limits](../../docs/security.md#known-limits) of the security document.
+
 - polhem-connector-js cannot call a streaming method until it implements this ADR. Browsers' `EventSource` only sends
   GET, so it reads the stream with `fetch` and a stream reader.
 - The Polhem framework implements `IJsonRpcStreamingTransport` on its own transport wrappers before its assistant can

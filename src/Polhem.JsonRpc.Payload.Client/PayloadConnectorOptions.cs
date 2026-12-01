@@ -5,8 +5,8 @@ namespace Polhem.JsonRpc.Payload.Client;
 /// </summary>
 /// <remarks>
 /// The connector reads them when it is created; later changes to an options instance do not reach a connector that
-/// already exists. The key is the exception: <see cref="KeyProvider"/> is asked on every call, so a key that changes
-/// after a sign-in is picked up.
+/// already exists, <see cref="KeyProvider"/> included. The connector keeps the function it was created with and calls
+/// it on every encrypted call, so a key that changes after a sign-in is used once that function returns it.
 /// </remarks>
 public sealed class PayloadConnectorOptions
 {
@@ -25,8 +25,8 @@ public sealed class PayloadConnectorOptions
     /// Gets or sets a function that returns the key of an encrypted call, asked on every encrypted call.
     /// </summary>
     /// <remarks>
-    /// An encrypted call fails with <see cref="InvalidOperationException"/> while it is <see langword="null"/> or
-    /// returns no key. The connector never falls back to a lower format.
+    /// An encrypted call fails with <see cref="InvalidOperationException"/> when the connector was created without it,
+    /// or when it returns no key. The connector never falls back to a lower format.
     /// </remarks>
     public Func<byte[]?>? KeyProvider { get; set; }
 

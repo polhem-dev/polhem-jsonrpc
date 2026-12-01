@@ -11,6 +11,13 @@ namespace Polhem.JsonRpc.Client;
 /// A response that answers no request it sent, such as the single error a server answers a refused batch with, is not
 /// passed to <see cref="OnResponseAsync"/>.
 /// </para>
+/// <para>
+/// The items of a streamed call do not pass through an interceptor: it sees the request and the response that ends the
+/// stream, and each item goes only to the callback of
+/// <see cref="JsonRpcConnector.InvokeStreamingAsync{TItem, TResult}"/>. An interceptor that transforms results, to
+/// decrypt them for instance, leaves the items as they arrived; the callback transforms them itself, as
+/// <c>PayloadConnector</c> in <c>Polhem.JsonRpc.Payload.Client</c> does.
+/// </para>
 /// </remarks>
 public interface IJsonRpcClientInterceptor
 {

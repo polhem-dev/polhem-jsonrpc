@@ -27,7 +27,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 | 防護 | 位置 |
 |------|------|
 | 只有 public、非泛型、恰好一個參數（或第二個參數是 `IJsonRpcStream<T>` 時兩個參數）的 instance 方法才能成為 action。static 方法、屬性存取子與 `object` 宣告的方法都不是。 | `JsonRpcMethod.IsResolvableAction` |
-| ProgId `rpc` 一律找不到，因為規格保留以 `rpc.` 開頭的 method 名稱。 | `JsonRpcMethodName`、ADR-005 決策 3 |
+| ProgId `rpc` 一律找不到，因為規格保留以 `rpc.` 開頭的 method 名稱。 | `JsonRpcDispatcher`、ADR-005 決策 3 |
 | 串流方法只在呼叫端能讀取串流的單一請求才會執行。notification、batch 裡的呼叫，以及不能讀取串流的呼叫端，都在方法執行前就被拒絕。 | `JsonRpcDispatcher`、ADR-005 決策 2 |
 | 名稱對應到多個候選方法時視為有歧義，以「找不到方法」回應；伺服器不會從中挑一個。 | `JsonRpcDispatcher` |
 | 預設只有型別符合 `{Action}Request` → `{Action}Response` 的方法可以呼叫，不符合慣例的 public 輔助方法會被當成不存在。policy 擲出例外時，該方法視為不可呼叫。 | `JsonRpcServerOptions.MethodPolicy` |
@@ -144,3 +144,7 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 - **串流可能被錯誤提前結束。** 錯誤回應沒有驗證，所以網路上的攻擊者可以用錯誤提早結束串流。用戶端看到的是呼叫失敗，
   而不是比較短的成功結果。
 - **keep-alive 註解不在任何 payload 內。** 被插入的註解只會重設用戶端的閒置計時器。
+- **加密串流每個項目的長度看得出來。** 每個項目各自加密、各自送出，所以它的長度是可見的：使用內建的 AES-CBC 加密器時以
+  16 bytes 為一級；TLS 也同樣看得出每個事件的長度。由短片段組成的串流（例如模型邊產生邊送出的回答）可能因此洩漏每個片段的長度。
+  在意這一點的應用程式請寫出較少、較長的項目，例如把方法在一小段時間內產生的內容合併成一個項目。長到會被壓縮的 body
+  （`GzipPayloadCompressor.MinBytesToCompress`）在加密前會先壓縮，所以它的長度也取決於內容的壓縮率（ADR-005 Consequences）。

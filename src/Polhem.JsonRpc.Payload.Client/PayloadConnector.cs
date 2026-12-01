@@ -196,8 +196,12 @@ public sealed class PayloadConnector
     /// <remarks>
     /// The items are opened as <typeparamref name="TItem"/>: the envelope's <c>type</c> only has to agree with it. The
     /// items and the result share one decompression budget of <see cref="PayloadOptions.MaxDecompressedBytesPerMessage"/>,
-    /// so a long stream, such as a chat, may need a larger value than single calls do. A method that does not stream is
-    /// answered with no items.
+    /// so a long stream, such as a chat, may need a larger value than single calls do.
+    /// <para>
+    /// A server on 1.3.0 or later answers a method that does not stream with no items. A server on an earlier version
+    /// seals the result of such a call as the answer to an ordinary call, so an encrypted call to it fails
+    /// authentication; plain and encoded calls read the result.
+    /// </para>
     /// </remarks>
     public async Task<TResult?> InvokeStreamingAsync<TItem, TResult>(string method, object? parameters, PayloadFormat format,
         Func<TItem, CancellationToken, ValueTask> onItem, CancellationToken cancellationToken)
