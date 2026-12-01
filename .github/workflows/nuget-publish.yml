@@ -54,7 +54,7 @@ jobs:
         run: dotnet build Polhem.JsonRpc.slnx --configuration Release
 
       - name: Test
-        run: dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build
+        run: dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build --blame-hang-timeout 5m --blame-hang-dump-type none
 
       # The commit was gated by the aot job of build-ci.yml, but a tag can be pushed on any commit. Publishing and running
       # the smoke test here keeps a package whose AOT promise is broken from reaching nuget.org.
