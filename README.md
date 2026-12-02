@@ -194,8 +194,9 @@ builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilte
 
 The items of a streaming method do not pass through `context.Result`. A filter that rewrites results rewrites the
 items too, through `context.StreamItemSerializer`, or refuses methods that stream. With `UsePayload`, place it after
-the payload filter and wrap the function it finds: the payload filter replaces a function set before it, and
-replacing the payload filter's function sends the items of an encrypted call unencrypted. `IJsonRpcFilter` says more.
+the payload filter and wrap the function it finds: the payload filter refuses a streaming call that a filter before it
+has given a function, and replacing the payload filter's function sends the items of an encrypted call unencrypted.
+`IJsonRpcFilter` says more.
 
 On the client, HTTP headers belong to the `HttpClient`: add them with a `DelegatingHandler`. To rewrite parameters
 and results on every call, add an `IJsonRpcClientInterceptor` to `JsonRpcClientOptions.Interceptors`. The items of a

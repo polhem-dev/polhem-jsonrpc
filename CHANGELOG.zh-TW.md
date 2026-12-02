@@ -27,6 +27,12 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
   線上的位元組不變。
 - `PayloadProcessor.VerifyResult` 檢查呼叫的結果，不讀取值，也不解析型別：檢查格式，加密時再檢查該方法與回應方向的認證。
 
+### 變更
+
+- **行為變更：** 排在 `PayloadFilter` 前面的 filter 若已設定 `JsonRpcRequestContext.StreamItemSerializer`，`PayloadFilter`
+  會拒絕這次串流呼叫：回 `-32603`，方法不執行。原本它會以自己的函式取代那個函式，前一個 filter 對項目做的處理（例如遮蔽欄位）
+  就無聲無息地不見了。轉換項目的 filter 要排在 payload filter 之後，並包住它找到的函式。
+
 ### 修正
 
 - event stream 的讀取端可以跳過分成多次讀到的 byte order mark。原本只在第一次讀取就包含完整三個 bytes 時才跳過，

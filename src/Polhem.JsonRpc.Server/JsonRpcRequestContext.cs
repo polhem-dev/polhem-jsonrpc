@@ -104,7 +104,8 @@ public sealed class JsonRpcRequestContext
     /// WARNING: the dispatcher reads the property once, when the method is about to run, so whatever the innermost filter
     /// left there is used. A filter placed after one that seals the items should wrap the function it finds rather than
     /// replace it or set it to <c>null</c>: the items of an encrypted call would otherwise go out unsealed, and the client
-    /// refusing them comes too late to keep them secret. Nothing checks this.
+    /// refusing them comes too late to keep them secret. Nothing checks this. The other order is checked:
+    /// <c>PayloadFilter</c> refuses a streaming call whose function a filter before it has already set.
     /// </para>
     /// </remarks>
     public Func<object?, JsonElement>? StreamItemSerializer { get; set; }

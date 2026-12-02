@@ -31,6 +31,13 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 - `PayloadProcessor.VerifyResult` checks the result of a call without reading its value or resolving its type: its
   format and, when encrypted, its authentication for the method and the response direction.
 
+### Changed
+
+- **Behavior change:** `PayloadFilter` refuses a streaming call, with `-32603` and before the method runs, when a filter
+  before it has already set `JsonRpcRequestContext.StreamItemSerializer`. It replaced that function with its own, so
+  whatever the earlier filter did to the items, redacting them for instance, was lost without a word. A filter that
+  transforms items runs after the payload filter and wraps the function it finds.
+
 ### Fixed
 
 - The event stream reader skips a byte order mark that arrives over more than one read. It skipped one only when the

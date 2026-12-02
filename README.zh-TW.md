@@ -182,8 +182,9 @@ builder.Services.AddJsonRpcServer(options => options.Filters.Add(new ApiKeyFilte
 ```
 
 串流方法的項目不會經過 `context.Result`。會改寫結果的 filter，也要透過 `context.StreamItemSerializer` 改寫項目，
-否則就拒絕串流方法。使用 `UsePayload` 時，請把它排在 payload filter 之後，並包住它找到的函式：payload filter 會取代
-排在它前面的 filter 設的函式，而取代 payload filter 的函式，會讓加密呼叫的項目以明文送出。詳見 `IJsonRpcFilter`。
+否則就拒絕串流方法。使用 `UsePayload` 時，請把它排在 payload filter 之後，並包住它找到的函式：排在 payload filter
+前面的 filter 若已設定函式，payload filter 會拒絕這次串流呼叫；而取代 payload filter 的函式，會讓加密呼叫的項目以明文送出。
+詳見 `IJsonRpcFilter`。
 
 用戶端的 HTTP header 屬於 `HttpClient` 的事，用 `DelegatingHandler` 加上。要在每次呼叫改寫參數與結果，
 就在 `JsonRpcClientOptions.Interceptors` 加一個 `IJsonRpcClientInterceptor`。串流呼叫的項目只會交給
