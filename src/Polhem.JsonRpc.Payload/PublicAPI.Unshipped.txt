@@ -1,2 +1,1 @@
 #nullable enable
-Polhem.JsonRpc.Payload.PayloadProcessor.VerifyResult(string! method, Polhem.JsonRpc.Payload.PayloadFormat requestFormat, System.Text.Json.JsonElement? payload, byte[]? key = null) -> void

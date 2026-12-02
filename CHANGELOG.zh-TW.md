@@ -7,6 +7,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### 安全性
 
 - **行為變更：** 排在 `PayloadFilter` 前面的 filter 若已設定 `JsonRpcRequestContext.StreamItemSerializer`，`PayloadFilter`
@@ -271,7 +273,8 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 - `Polhem.JsonRpc.Client`：`JsonRpcConnector`，支援一般呼叫、notification 與 batch，`HttpTransport` 與攔截器。
   支援 trimming 與 Native AOT。
 
-[Unreleased]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.1.0...v1.1.1

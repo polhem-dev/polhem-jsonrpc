@@ -7,6 +7,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-02
+
 ### Security
 
 - **Behavior change:** `PayloadFilter` refuses a streaming call, with `-32603` and before it opens the request, when a filter
@@ -325,7 +327,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 - `Polhem.JsonRpc.Client`: `JsonRpcConnector` with calls, notifications and batches, `HttpTransport` and
   interceptors. It supports trimming and Native AOT.
 
-[Unreleased]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/polhem-dev/polhem-jsonrpc/compare/v1.1.0...v1.1.1
