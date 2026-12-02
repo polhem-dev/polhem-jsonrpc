@@ -50,6 +50,7 @@ Polhem.JsonRpc.JsonRpcResponse.IsSuccess.get -> bool
 Polhem.JsonRpc.JsonRpcResponse.Result.get -> System.Text.Json.JsonElement?
 Polhem.JsonRpc.JsonRpcResponse.Result.set -> void
 Polhem.JsonRpc.JsonRpcSerializer
+Polhem.JsonRpc.JsonRpcStreamItem
 const Polhem.JsonRpc.JsonRpcErrorCodes.InternalError = -32603 -> int
 const Polhem.JsonRpc.JsonRpcErrorCodes.InvalidParams = -32602 -> int
 const Polhem.JsonRpc.JsonRpcErrorCodes.InvalidRequest = -32600 -> int
@@ -57,6 +58,7 @@ const Polhem.JsonRpc.JsonRpcErrorCodes.MethodNotFound = -32601 -> int
 const Polhem.JsonRpc.JsonRpcErrorCodes.ParseError = -32700 -> int
 const Polhem.JsonRpc.JsonRpcErrorCodes.ServerErrorRangeEnd = -32000 -> int
 const Polhem.JsonRpc.JsonRpcErrorCodes.ServerErrorRangeStart = -32099 -> int
+const Polhem.JsonRpc.JsonRpcStreamItem.Method = "rpc.item" -> string!
 override Polhem.JsonRpc.JsonRpcId.Equals(object? obj) -> bool
 override Polhem.JsonRpc.JsonRpcId.GetHashCode() -> int
 override Polhem.JsonRpc.JsonRpcId.ToString() -> string!
@@ -83,3 +85,6 @@ static Polhem.JsonRpc.JsonRpcSerializer.SerializeResponse(Polhem.JsonRpc.JsonRpc
 static Polhem.JsonRpc.JsonRpcSerializer.SerializeResponses(System.Collections.Generic.IEnumerable<Polhem.JsonRpc.JsonRpcResponse!>! responses) -> byte[]!
 static Polhem.JsonRpc.JsonRpcSerializer.WriteRequest(System.Text.Json.Utf8JsonWriter! writer, Polhem.JsonRpc.JsonRpcRequest! request) -> void
 static Polhem.JsonRpc.JsonRpcSerializer.WriteResponse(System.Text.Json.Utf8JsonWriter! writer, Polhem.JsonRpc.JsonRpcResponse! response) -> void
+static Polhem.JsonRpc.JsonRpcStreamItem.Create(Polhem.JsonRpc.JsonRpcId id, System.Text.Json.JsonElement value) -> Polhem.JsonRpc.JsonRpcRequest!
+static Polhem.JsonRpc.JsonRpcStreamItem.Create(Polhem.JsonRpc.JsonRpcId id, object? value, System.Text.Json.Serialization.Metadata.JsonTypeInfo! typeInfo) -> Polhem.JsonRpc.JsonRpcRequest!
+static Polhem.JsonRpc.JsonRpcStreamItem.ReadValue(Polhem.JsonRpc.JsonRpcRequest! notification, Polhem.JsonRpc.JsonRpcId id) -> System.Text.Json.JsonElement
