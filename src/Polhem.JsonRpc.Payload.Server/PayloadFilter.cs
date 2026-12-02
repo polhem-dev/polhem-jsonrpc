@@ -59,6 +59,15 @@ public sealed class PayloadFilter : IJsonRpcFilter
         ArgumentNullException.ThrowIfNull(next);
         var cancellationToken = context.CancellationToken;
 
+        // Checked before anything is read, so that a call refused here costs no key, no decryption and no sequence number.
+        if (context.AcceptsStream && context.Method?.ItemType is not null && context.StreamItemSerializer is not null)
+        {
+            throw new InvalidOperationException(
+                "A filter that runs before the payload filter set JsonRpcRequestContext.StreamItemSerializer, which " +
+                "sealing the items would replace. Add a filter that transforms items after the payload filter, and have " +
+                "it wrap the function it finds; or, if the payload filter was added twice, add it once.");
+        }
+
         var envelope = PayloadEnvelope.Read(context.Request.Params);
         if (envelope.Format < _policy.GetMinimumFormat(context))
         {
@@ -106,13 +115,6 @@ public sealed class PayloadFilter : IJsonRpcFilter
         var stream = context.AcceptsStream ? _processor.CreateStreamSealer(method, envelope, key) : null;
         if (stream is not null && context.Method?.ItemType is not null)
         {
-            if (context.StreamItemSerializer is not null)
-            {
-                throw new InvalidOperationException(
-                    "A filter that runs before the payload filter set JsonRpcRequestContext.StreamItemSerializer, which " +
-                    "sealing the items would replace. Add a filter that transforms items after the payload filter, and " +
-                    "have it wrap the function it finds.");
-            }
             context.StreamItemSerializer = stream.SealItem;
         }
 

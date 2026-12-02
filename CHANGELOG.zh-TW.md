@@ -9,6 +9,9 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 安全性
 
+- **行為變更：** 排在 `PayloadFilter` 前面的 filter 若已設定 `JsonRpcRequestContext.StreamItemSerializer`，`PayloadFilter`
+  會在開啟請求之前拒絕這次串流呼叫：回 `-32603`，方法不執行。原本它會以自己的函式取代那個函式，前一個 filter 對項目做的處理（例如遮蔽欄位）
+  就無聲無息地不見了。轉換項目的 filter 要排在 payload filter 之後，並包住它找到的函式。
 - `HttpTransport` 對串流呼叫收到的 JSON 回覆套用串流的上限：`MaxStreamEventSize`（`MaxStreamSize` 較小時取它）與
   `StreamIdleTimeout`。原本會讀完整個回覆，除了 `JsonRpcClientOptions.Timeout` 之外沒有任何上限，伺服器只要以 JSON
   而不是串流回覆，就能讓 `InvokeStreamingAsync` 用掉任意多的記憶體，或一直等到呼叫的時限。以 `InvokeStreamingAsync`
@@ -29,9 +32,6 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 
 ### 變更
 
-- **行為變更：** 排在 `PayloadFilter` 前面的 filter 若已設定 `JsonRpcRequestContext.StreamItemSerializer`，`PayloadFilter`
-  會拒絕這次串流呼叫：回 `-32603`，方法不執行。原本它會以自己的函式取代那個函式，前一個 filter 對項目做的處理（例如遮蔽欄位）
-  就無聲無息地不見了。轉換項目的 filter 要排在 payload filter 之後，並包住它找到的函式。
 - 串流方法的 plain 項目改為直接序列化進它的 notification，寫進每條執行緒保留的 buffer，不再先轉成自己的 `JsonElement`、
   也不再每個項目重新配置並擴大 buffer。經 `JsonRpcDispatcher.DispatchStreamingAsync` 量測，小項目的配置從 1168 bytes
   降到 488 bytes，時間約少五分之一。加密項目只省下 buffer，因為 payload filter 交出的每個項目都是 `JsonElement`。

@@ -133,7 +133,7 @@ A streamed call keeps a connection open while the method writes, and the client 
   endpoint.
 - **A filter that runs after the payload filter** wraps `JsonRpcRequestContext.StreamItemSerializer` rather than
   replacing it. Replacing it sends the items of an encrypted call unencrypted, and the client refusing them comes too
-  late to keep them secret; nothing detects it. A filter that transforms items runs after the payload filter: one
+  late to keep them secret; the server does not check it. A filter that transforms items runs after the payload filter: one
   before it would have its function replaced by the sealing, so the payload filter refuses such a streaming call with
   `-32603` before the method runs.
 - **Leaving `IncludeExceptionDetails` and `AllowNoEncryption` off** in production.
