@@ -36,8 +36,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 - A streaming method's plain items are serialized straight into their notification, into a buffer each thread keeps,
   rather than through a `JsonElement` of their own and a buffer grown anew for each item. Measured through
-  `JsonRpcDispatcher.DispatchStreamingAsync`, an item allocates 488 bytes instead of 1168 and takes about a fifth less
-  time. Encrypted items save the buffer only, since the payload filter hands each one over as a `JsonElement`.
+  `JsonRpcDispatcher.DispatchStreamingAsync`, a small item allocates 488 bytes instead of 1168 and takes about a fifth
+  less time. Encrypted items save the buffer only, since the payload filter hands each one over as a `JsonElement`.
 
 ### Fixed
 

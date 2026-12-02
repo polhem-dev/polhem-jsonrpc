@@ -30,7 +30,7 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 ### 變更
 
 - 串流方法的 plain 項目改為直接序列化進它的 notification，寫進每條執行緒保留的 buffer，不再先轉成自己的 `JsonElement`、
-  也不再每個項目重新配置並擴大 buffer。經 `JsonRpcDispatcher.DispatchStreamingAsync` 量測，每個項目的配置從 1168 bytes
+  也不再每個項目重新配置並擴大 buffer。經 `JsonRpcDispatcher.DispatchStreamingAsync` 量測，小項目的配置從 1168 bytes
   降到 488 bytes，時間約少五分之一。加密項目只省下 buffer，因為 payload filter 交出的每個項目都是 `JsonElement`。
 
 ### 修正

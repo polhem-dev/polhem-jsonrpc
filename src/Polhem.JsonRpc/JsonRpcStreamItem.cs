@@ -44,6 +44,9 @@ public static class JsonRpcStreamItem
     /// <param name="value">The item.</param>
     /// <param name="typeInfo">The metadata the item is serialized with.</param>
     /// <returns>The notification.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="typeInfo"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidCastException"><paramref name="value"/> is not of the type <paramref name="typeInfo"/> describes.</exception>
+    /// <exception cref="NotSupportedException">The item cannot be serialized with <paramref name="typeInfo"/>.</exception>
     public static JsonRpcRequest Create(JsonRpcId id, object? value, JsonTypeInfo typeInfo)
     {
         ArgumentNullException.ThrowIfNull(typeInfo);
@@ -51,8 +54,11 @@ public static class JsonRpcStreamItem
     }
 
     // Each thread writes the params into a buffer and a writer it keeps, so that an item does not pay for growing a new
-    // buffer; only the document that holds the result is allocated. The write is synchronous, so a thread uses them for
-    // one item at a time, unless a converter of the item creates another item while it is written: that one gets its own.
+    // buffer. The write is synchronous, so a thread uses them for one item at a time, unless a converter of the item
+    // creates another item while it is written: that one gets its own. A buffer that grew past KeptBufferBytes for a
+    // large item is dropped afterwards, so that a thread does not hold it for as long as the thread lives.
+    private const int KeptBufferBytes = 64 * 1024;
+
     [ThreadStatic] private static ArrayBufferWriter<byte>? s_buffer;
     [ThreadStatic] private static Utf8JsonWriter? s_writer;
     [ThreadStatic] private static bool s_inUse;
@@ -69,6 +75,11 @@ public static class JsonRpcStreamItem
         }
         finally
         {
+            if (s_buffer is { Capacity: > KeptBufferBytes })
+            {
+                s_buffer = null;
+                s_writer = null;
+            }
             s_inUse = false;
         }
     }
@@ -79,7 +90,8 @@ public static class JsonRpcStreamItem
         var writer = reused ?? new Utf8JsonWriter(buffer);
         try
         {
-            // A writer left in the middle of an item by an exception starts clean.
+            // Every use starts from a clean writer: the reused one still holds the state of its last item, finished or left
+            // in the middle by an exception, and would refuse to write a second root value.
             writer.Reset(buffer);
             writer.WriteStartObject();
             writer.WritePropertyName("id");

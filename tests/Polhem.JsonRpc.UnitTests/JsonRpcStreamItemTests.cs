@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Reflection;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -38,6 +40,47 @@ public class JsonRpcStreamItemTests
 
         Assert.Equal("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":7,"value":{"index":3}}}""", direct);
         Assert.Equal(Written(JsonRpcStreamItem.Create(JsonRpcId.FromNumber(7), JsonSerializer.SerializeToElement(item, typeInfo))), direct);
+    }
+
+    [Fact(DisplayName = "Stream item: text with characters outside ASCII or with HTML meaning is written byte for byte as a fresh writer writes it")]
+    public void Create_EscapedText_WritesAsFreshWriter()
+    {
+        var item = new Nested("héllo <&+> 中文 \u2028 \"quoted\"");
+        var typeInfo = s_options.GetTypeInfo(typeof(Nested));
+
+        var direct = Written(JsonRpcStreamItem.Create(JsonRpcId.FromString("é"), item, typeInfo));
+        var fromElement = Written(JsonRpcStreamItem.Create(JsonRpcId.FromString("é"), JsonSerializer.SerializeToElement(item, typeInfo)));
+
+        // How the params were written before the buffer was kept: a new writer with default options for every item.
+        var buffer = new ArrayBufferWriter<byte>();
+        using (var writer = new Utf8JsonWriter(buffer))
+        {
+            writer.WriteStartObject();
+            writer.WriteString("id", "é");
+            writer.WritePropertyName("value");
+            JsonSerializer.SerializeToElement(item, typeInfo).WriteTo(writer);
+            writer.WriteEndObject();
+        }
+        using var document = JsonDocument.Parse(buffer.WrittenMemory);
+        var fresh = Written(new JsonRpcRequest(JsonRpcStreamItem.Method, document.RootElement.Clone()));
+
+        Assert.Equal(fresh, direct);
+        Assert.Equal(fresh, fromElement);
+    }
+
+    [Fact(DisplayName = "Stream item: a thread keeps its buffer after a small item and drops it after one larger than 64 KiB")]
+    public void Create_LargeItem_DropsThreadBuffer()
+    {
+        var buffer = typeof(JsonRpcStreamItem).GetField("s_buffer", BindingFlags.NonPublic | BindingFlags.Static)!;
+        var typeInfo = s_options.GetTypeInfo(typeof(Nested));
+
+        JsonRpcStreamItem.Create(JsonRpcId.FromNumber(1), new Nested("small"), typeInfo);
+        var kept = buffer.GetValue(null);
+        JsonRpcStreamItem.Create(JsonRpcId.FromNumber(2), new Nested(new string('x', 100 * 1024)), typeInfo);
+        var afterLarge = buffer.GetValue(null);
+
+        Assert.NotNull(kept);
+        Assert.Null(afterLarge);
     }
 
     [Fact(DisplayName = "Stream item: an item whose converter creates another item while it is written gets both right")]
