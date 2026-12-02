@@ -241,6 +241,12 @@ seals by hand calls `PayloadProcessor.WrapRequest` and `UnwrapResult` around `Js
 [PayloadQuickStart](samples/PayloadQuickStart.Server/README.md) samples run it end to end, and
 [ADR-002](maintainers/adr/adr-002-payload-packages.md) describes the format, which other clients can implement.
 
+## How a call is processed
+
+Sequence diagrams of an ordinary call, from the client through the HTTP endpoint and the dispatcher to the method and
+back, with the payload envelope, are in [docs/request-flow.md](docs/request-flow.md). Those of a streamed call are in
+[docs/streaming.md](docs/streaming.md).
+
 ## Security
 
 What the packages do against hostile callers and networks, what is left to the application, and the known limits
