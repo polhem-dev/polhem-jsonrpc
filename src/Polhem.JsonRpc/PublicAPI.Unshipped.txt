@@ -3,3 +3,4 @@ const Polhem.JsonRpc.JsonRpcStreamItem.Method = "rpc.item" -> string!
 Polhem.JsonRpc.JsonRpcStreamItem
 static Polhem.JsonRpc.JsonRpcStreamItem.Create(Polhem.JsonRpc.JsonRpcId id, System.Text.Json.JsonElement value) -> Polhem.JsonRpc.JsonRpcRequest!
 static Polhem.JsonRpc.JsonRpcStreamItem.ReadValue(Polhem.JsonRpc.JsonRpcRequest! notification, Polhem.JsonRpc.JsonRpcId id) -> System.Text.Json.JsonElement
+static Polhem.JsonRpc.JsonRpcStreamItem.Create(Polhem.JsonRpc.JsonRpcId id, object? value, System.Text.Json.Serialization.Metadata.JsonTypeInfo! typeInfo) -> Polhem.JsonRpc.JsonRpcRequest!
