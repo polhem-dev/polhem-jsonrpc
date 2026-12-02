@@ -70,8 +70,9 @@ internal sealed class JsonRpcStreamState : IDisposable
         {
             ThrowIfCompleted();
             Token.ThrowIfCancellationRequested();
-            var value = ItemSerializer is { } serialize ? serialize(item) : JsonSerializer.SerializeToElement(item, typeInfo);
-            var notification = JsonRpcStreamItem.Create(_id, value);
+            var notification = ItemSerializer is { } serialize
+                ? JsonRpcStreamItem.Create(_id, serialize(item))
+                : JsonRpcStreamItem.Create(_id, item, typeInfo);
             try
             {
                 await _sink.WriteAsync(notification, Token).ConfigureAwait(false);

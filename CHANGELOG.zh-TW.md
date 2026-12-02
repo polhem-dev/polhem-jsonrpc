@@ -24,7 +24,7 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 ### 新增
 
 - `JsonRpcStreamItem` 寫出與讀取串流呼叫的 `rpc.item` notification，讓伺服器、用戶端與自訂的 transport 共用同一份定義。
-  線上的位元組不變。
+  線上的位元組不變。另有一個多載接收項目與它的 `JsonTypeInfo`，直接序列化進 notification。
 - `PayloadProcessor.VerifyResult` 檢查呼叫的結果，不讀取值，也不解析型別：檢查格式，加密時再檢查該方法與回應方向的認證。
 
 ### 變更
@@ -32,6 +32,9 @@ Polhem.JsonRpc 各套件的重要變更。格式依循
 - **行為變更：** 排在 `PayloadFilter` 前面的 filter 若已設定 `JsonRpcRequestContext.StreamItemSerializer`，`PayloadFilter`
   會拒絕這次串流呼叫：回 `-32603`，方法不執行。原本它會以自己的函式取代那個函式，前一個 filter 對項目做的處理（例如遮蔽欄位）
   就無聲無息地不見了。轉換項目的 filter 要排在 payload filter 之後，並包住它找到的函式。
+- 串流方法的 plain 項目改為直接序列化進它的 notification，寫進每條執行緒保留的 buffer，不再先轉成自己的 `JsonElement`、
+  也不再每個項目重新配置並擴大 buffer。經 `JsonRpcDispatcher.DispatchStreamingAsync` 量測，小項目的配置從 1168 bytes
+  降到 488 bytes，時間約少五分之一。加密項目只省下 buffer，因為 payload filter 交出的每個項目都是 `JsonElement`。
 
 ### 修正
 

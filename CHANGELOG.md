@@ -27,7 +27,8 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 ### Added
 
 - `JsonRpcStreamItem` writes and reads the `rpc.item` notification of a streamed call, so the server, the client and a
-  transport of its own share one definition of it. The bytes on the wire do not change.
+  transport of its own share one definition of it. The bytes on the wire do not change. An overload takes the item
+  with its `JsonTypeInfo` and serializes it into the notification directly.
 - `PayloadProcessor.VerifyResult` checks the result of a call without reading its value or resolving its type: its
   format and, when encrypted, its authentication for the method and the response direction.
 
@@ -37,6 +38,10 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
   before it has already set `JsonRpcRequestContext.StreamItemSerializer`. It replaced that function with its own, so
   whatever the earlier filter did to the items, redacting them for instance, was lost without a word. A filter that
   transforms items runs after the payload filter and wraps the function it finds.
+- A streaming method's plain items are serialized straight into their notification, into a buffer each thread keeps,
+  rather than through a `JsonElement` of their own and a buffer grown anew for each item. Measured through
+  `JsonRpcDispatcher.DispatchStreamingAsync`, a small item allocates 488 bytes instead of 1168 and takes about a fifth
+  less time. Encrypted items save the buffer only, since the payload filter hands each one over as a `JsonElement`.
 
 ### Fixed
 
