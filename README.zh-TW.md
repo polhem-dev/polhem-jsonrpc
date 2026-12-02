@@ -225,6 +225,11 @@ var added = await rpc.InvokeAsync<AddResponse>("Calculator.Add", request);
 呼叫 `PayloadProcessor.WrapRequest` 與 `UnwrapResult`。[PayloadQuickStart](samples/PayloadQuickStart.Server/README.zh-TW.md)
 範例完整跑過一遍，[ADR-002](maintainers/adr/adr-002-payload-packages.md)（英文）說明格式，其他用戶端可依此實作。
 
+## 一次呼叫的處理流程
+
+一般呼叫從用戶端經過 HTTP 端點與 dispatcher 到方法、再回到用戶端的時序圖（含 payload 外殼），見
+[docs/request-flow.zh-TW.md](docs/request-flow.zh-TW.md)；串流呼叫的時序圖見 [docs/streaming.zh-TW.md](docs/streaming.zh-TW.md)。
+
 ## 安全性
 
 套件如何防範惡意的呼叫端與網路、哪些事留給應用程式負責，以及已知限制，見
