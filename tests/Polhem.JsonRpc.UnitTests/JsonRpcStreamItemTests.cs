@@ -1,5 +1,7 @@
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Serialization;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Polhem.JsonRpc.UnitTests;
 
@@ -20,6 +22,88 @@ public class JsonRpcStreamItemTests
         var written = Encoding.UTF8.GetString(JsonRpcSerializer.SerializeRequest(JsonRpcStreamItem.Create(id, Value())));
 
         Assert.Equal(expected, written);
+    }
+
+    private static readonly JsonSerializerOptions s_options = new(JsonSerializerDefaults.Web) { TypeInfoResolver = new DefaultJsonTypeInfoResolver() };
+
+    private static string Written(JsonRpcRequest notification) => Encoding.UTF8.GetString(JsonRpcSerializer.SerializeRequest(notification));
+
+    [Fact(DisplayName = "Stream item: an item serialized directly is written as the same notification as one passed as JSON")]
+    public void Create_ItemWithTypeInfo_WritesSameAsElement()
+    {
+        var item = new CountItem(3);
+        var typeInfo = s_options.GetTypeInfo(typeof(CountItem));
+
+        var direct = Written(JsonRpcStreamItem.Create(JsonRpcId.FromNumber(7), item, typeInfo));
+
+        Assert.Equal("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":7,"value":{"index":3}}}""", direct);
+        Assert.Equal(Written(JsonRpcStreamItem.Create(JsonRpcId.FromNumber(7), JsonSerializer.SerializeToElement(item, typeInfo))), direct);
+    }
+
+    [Fact(DisplayName = "Stream item: an item whose converter creates another item while it is written gets both right")]
+    public void Create_ConverterCreatesItem_BothAreWhole()
+    {
+        var options = new JsonSerializerOptions(s_options) { Converters = { new NestingConverter() } };
+
+        var outer = Written(JsonRpcStreamItem.Create(JsonRpcId.FromNumber(1), new Nested("outer"), options.GetTypeInfo(typeof(Nested))));
+
+        Assert.Equal("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":1,"value":{"name":"outer","inner":{"id":2,"value":{"index":9}}}}}""", outer);
+    }
+
+    [Fact(DisplayName = "Stream item: an item that fails while it is written leaves the next item of the thread whole")]
+    public void Create_AfterFailedItem_NextIsWhole()
+    {
+        var options = new JsonSerializerOptions(s_options) { Converters = { new FailingConverter() } };
+        Assert.Throws<InvalidOperationException>(() =>
+            JsonRpcStreamItem.Create(JsonRpcId.FromNumber(1), new Nested("fails"), options.GetTypeInfo(typeof(Nested))));
+
+        var next = Written(JsonRpcStreamItem.Create(JsonRpcId.FromNumber(7), new CountItem(3), s_options.GetTypeInfo(typeof(CountItem))));
+
+        Assert.Equal("""{"jsonrpc":"2.0","method":"rpc.item","params":{"id":7,"value":{"index":3}}}""", next);
+    }
+
+    [Fact(DisplayName = "Stream item: items created on many threads at once are each whole")]
+    public async Task Create_ManyThreads_EachItemIsWhole()
+    {
+        var typeInfo = s_options.GetTypeInfo(typeof(CountItem));
+
+        var written = await Task.WhenAll(Enumerable.Range(0, 2000).Select(i => Task.Run(() =>
+            (i, Written(JsonRpcStreamItem.Create(JsonRpcId.FromNumber(i), new CountItem(i), typeInfo))))));
+
+        Assert.All(written, entry => Assert.Equal(
+            "{\"jsonrpc\":\"2.0\",\"method\":\"rpc.item\",\"params\":{\"id\":" + entry.i + ",\"value\":{\"index\":" + entry.i + "}}}",
+            entry.Item2));
+    }
+
+    public sealed record Nested(string Name);
+
+    // Writes the item, then another item of its own call in the middle of it.
+    private sealed class NestingConverter : JsonConverter<Nested>
+    {
+        public override Nested Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, Nested value, JsonSerializerOptions options)
+        {
+            var inner = JsonRpcStreamItem.Create(JsonRpcId.FromNumber(2), new CountItem(9), s_options.GetTypeInfo(typeof(CountItem)));
+            writer.WriteStartObject();
+            writer.WriteString("name", value.Name);
+            writer.WritePropertyName("inner");
+            inner.Params!.Value.WriteTo(writer);
+            writer.WriteEndObject();
+        }
+    }
+
+    // Starts the item, then fails, leaving the writer in the middle of an object.
+    private sealed class FailingConverter : JsonConverter<Nested>
+    {
+        public override Nested Read(ref Utf8JsonReader reader, Type typeToConvert, JsonSerializerOptions options) => throw new NotSupportedException();
+
+        public override void Write(Utf8JsonWriter writer, Nested value, JsonSerializerOptions options)
+        {
+            writer.WriteStartObject();
+            writer.WriteString("name", value.Name);
+            throw new InvalidOperationException("The item cannot be written.");
+        }
     }
 
     [Fact(DisplayName = "Stream item: an item without a JSON value is refused when it is created")]

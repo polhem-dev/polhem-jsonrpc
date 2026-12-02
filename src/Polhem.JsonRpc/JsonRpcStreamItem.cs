@@ -1,5 +1,6 @@
 using System.Buffers;
 using System.Text.Json;
+using System.Text.Json.Serialization.Metadata;
 
 namespace Polhem.JsonRpc;
 
@@ -8,8 +9,9 @@ namespace Polhem.JsonRpc;
 /// <c>id</c> of the request and the item as <c>value</c> (ADR-005, decision 2).
 /// </summary>
 /// <remarks>
-/// The server writes items with <see cref="Create"/> and the client reads them with <see cref="ReadValue"/>, so both
-/// ends share one definition of the wire. A transport of its own uses them the same way.
+/// The server writes items with <see cref="Create(JsonRpcId, object, JsonTypeInfo)"/> or, for an item it has already
+/// turned into JSON, <see cref="Create(JsonRpcId, JsonElement)"/>, and the client reads them with
+/// <see cref="ReadValue"/>, so both ends share one definition of the wire. A transport of its own uses them the same way.
 /// </remarks>
 public static class JsonRpcStreamItem
 {
@@ -30,15 +32,66 @@ public static class JsonRpcStreamItem
         {
             throw new ArgumentException("The item holds no JSON value.", nameof(value));
         }
-        var buffer = new ArrayBufferWriter<byte>();
-        using (var writer = new Utf8JsonWriter(buffer))
+        return Write(id, value, static (writer, element) => element.WriteTo(writer));
+    }
+
+    /// <summary>
+    /// Creates the notification that carries one item of the call with the given id, serializing the item into it
+    /// directly rather than through a <see cref="JsonElement"/> of its own.
+    /// </summary>
+    /// <param name="id">The id of the request the item answers. An id that is neither a string nor a number is written as
+    /// <c>null</c>, which <see cref="ReadValue"/> refuses.</param>
+    /// <param name="value">The item.</param>
+    /// <param name="typeInfo">The metadata the item is serialized with.</param>
+    /// <returns>The notification.</returns>
+    public static JsonRpcRequest Create(JsonRpcId id, object? value, JsonTypeInfo typeInfo)
+    {
+        ArgumentNullException.ThrowIfNull(typeInfo);
+        return Write(id, (value, typeInfo), static (writer, item) => JsonSerializer.Serialize(writer, item.value, item.typeInfo));
+    }
+
+    // Each thread writes the params into a buffer and a writer it keeps, so that an item does not pay for growing a new
+    // buffer; only the document that holds the result is allocated. The write is synchronous, so a thread uses them for
+    // one item at a time, unless a converter of the item creates another item while it is written: that one gets its own.
+    [ThreadStatic] private static ArrayBufferWriter<byte>? s_buffer;
+    [ThreadStatic] private static Utf8JsonWriter? s_writer;
+    [ThreadStatic] private static bool s_inUse;
+
+    private static JsonRpcRequest Write<TValue>(JsonRpcId id, TValue value, Action<Utf8JsonWriter, TValue> writeValue)
+    {
+        if (s_inUse) { return WriteTo(new ArrayBufferWriter<byte>(), null, id, value, writeValue); }
+        s_inUse = true;
+        try
         {
+            var buffer = s_buffer ??= new ArrayBufferWriter<byte>(256);
+            buffer.ResetWrittenCount();
+            return WriteTo(buffer, s_writer ??= new Utf8JsonWriter(buffer), id, value, writeValue);
+        }
+        finally
+        {
+            s_inUse = false;
+        }
+    }
+
+    private static JsonRpcRequest WriteTo<TValue>(ArrayBufferWriter<byte> buffer, Utf8JsonWriter? reused, JsonRpcId id, TValue value,
+        Action<Utf8JsonWriter, TValue> writeValue)
+    {
+        var writer = reused ?? new Utf8JsonWriter(buffer);
+        try
+        {
+            // A writer left in the middle of an item by an exception starts clean.
+            writer.Reset(buffer);
             writer.WriteStartObject();
             writer.WritePropertyName("id");
             JsonRpcSerializer.WriteId(writer, id);
             writer.WritePropertyName("value");
-            value.WriteTo(writer);
+            writeValue(writer, value);
             writer.WriteEndObject();
+            writer.Flush();
+        }
+        finally
+        {
+            if (reused is null) { writer.Dispose(); }
         }
         using var document = JsonDocument.Parse(buffer.WrittenMemory);
         return new JsonRpcRequest(Method, document.RootElement.Clone());
