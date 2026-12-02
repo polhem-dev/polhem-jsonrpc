@@ -9,6 +9,10 @@ Notable changes to the Polhem.JsonRpc packages. The format follows [Keep a Chang
 
 ### Security
 
+- **Behavior change:** `PayloadFilter` refuses a streaming call, with `-32603` and before it opens the request, when a filter
+  before it has already set `JsonRpcRequestContext.StreamItemSerializer`. It replaced that function with its own, so
+  whatever the earlier filter did to the items, redacting them for instance, was lost without a word. A filter that
+  transforms items runs after the payload filter and wraps the function it finds.
 - `HttpTransport` holds a JSON answer to a streamed call to the limits of a stream: `MaxStreamEventSize` (or
   `MaxStreamSize` when smaller) and `StreamIdleTimeout`. It read such an answer whole, with no limit but
   `JsonRpcClientOptions.Timeout`, so a server could make `InvokeStreamingAsync` take any amount of memory, or wait as

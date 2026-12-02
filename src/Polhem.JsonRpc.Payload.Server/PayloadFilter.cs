@@ -12,7 +12,10 @@ namespace Polhem.JsonRpc.Payload.Server;
 /// <para>
 /// For a caller that can receive a stream, each item is sealed in the format of the request, and the result is sealed
 /// as the end of a stream, bound to the request and to the number of items, even when the method writes none
-/// (ADR-005, decision 7).
+/// (ADR-005, decision 7). A filter that transforms items runs after this one and wraps the
+/// <see cref="JsonRpcRequestContext.StreamItemSerializer"/> it finds: a streaming call to which a filter before this one
+/// has already given a function is refused, with an <see cref="InvalidOperationException"/>, before the method runs,
+/// since sealing would replace that function and its transformation would be lost without a word.
 /// </para>
 /// </remarks>
 public sealed class PayloadFilter : IJsonRpcFilter
@@ -55,6 +58,15 @@ public sealed class PayloadFilter : IJsonRpcFilter
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(next);
         var cancellationToken = context.CancellationToken;
+
+        // Checked before anything is read, so that a call refused here costs no key, no decryption and no sequence number.
+        if (context.AcceptsStream && context.Method?.ItemType is not null && context.StreamItemSerializer is not null)
+        {
+            throw new InvalidOperationException(
+                "A filter that runs before the payload filter set JsonRpcRequestContext.StreamItemSerializer, which " +
+                "sealing the items would replace. Add a filter that transforms items after the payload filter, and have " +
+                "it wrap the function it finds; or, if the payload filter was added twice, add it once.");
+        }
 
         var envelope = PayloadEnvelope.Read(context.Request.Params);
         if (envelope.Format < _policy.GetMinimumFormat(context))

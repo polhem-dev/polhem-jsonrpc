@@ -177,6 +177,85 @@ public class PayloadStreamingTests
         Assert.Equal(7, processor.CreateStreamOpener(Count, request, s_key).OpenItem<CountItem>(item)!.Index);
     }
 
+    private static PayloadConnector ConnectorWithFilters(IJsonRpcFilter? before, IJsonRpcFilter? after, PayloadFormat format = PayloadFormat.Encrypted)
+    {
+        var options = Options();
+        var dispatcher = DispatcherFixture.Create(server =>
+        {
+            if (before is not null) { server.Filters.Add(before); }
+            server.UsePayload(options, new Policy());
+            if (after is not null) { server.Filters.Add(after); }
+        });
+        return Connector(new InProcessTransport(dispatcher), format, options);
+    }
+
+    [Theory(DisplayName = "Payload stream: a streaming call that a filter before the payload filter has given an item serializer is refused with -32603 before the method runs, in every format")]
+    [InlineData(PayloadFormat.Plain)]
+    [InlineData(PayloadFormat.Encoded)]
+    [InlineData(PayloadFormat.Encrypted)]
+    public async Task InvokeStreamingAsync_ItemSerializerSetBeforePayloadFilter_IsRefused(PayloadFormat format)
+    {
+        var tag = $"payload-before-{format}-{Guid.NewGuid():N}";
+        var connector = ConnectorWithFilters(new SettingItemSerializerFilter(), after: null, format);
+
+        var error = await Assert.ThrowsAsync<JsonRpcErrorException>(() => CountAsync(connector, 2, tag));
+
+        Assert.Equal(JsonRpcErrorCodes.InternalError, error.Code);
+        Assert.DoesNotContain(tag, StreamTarget.Ran);
+    }
+
+    [Fact(DisplayName = "Payload stream: a method that does not stream, called through the streaming API, is not refused when a filter before the payload filter set an item serializer")]
+    public async Task InvokeStreamingAsync_OrdinaryMethodWithItemSerializerSetBefore_ReturnsResult()
+    {
+        var connector = ConnectorWithFilters(new SettingItemSerializerFilter(), after: null);
+
+        var result = await connector.InvokeStreamingAsync<CountItem, SubtractResponse>("Stream.Subtract", new SubtractRequest(8, 3),
+            (_, _) => ValueTask.CompletedTask);
+
+        Assert.Equal(5, result!.Difference);
+    }
+
+    [Fact(DisplayName = "Payload stream: a filter after the payload filter that wraps the item serializer sees every item, and the items still open")]
+    public async Task InvokeStreamingAsync_ItemSerializerWrappedAfterPayloadFilter_ItemsOpen()
+    {
+        var wrapping = new WrappingItemSerializerFilter();
+
+        var (items, result) = await CountAsync(ConnectorWithFilters(before: null, wrapping), 3, $"payload-after-{Guid.NewGuid():N}");
+
+        Assert.Equal([0, 1, 2], items);
+        Assert.Equal(3, result!.Written);
+        Assert.Equal(3, wrapping.Seen);
+    }
+
+    // Gives the items a serializer of its own, as a filter that redacts them would.
+    private sealed class SettingItemSerializerFilter : IJsonRpcFilter
+    {
+        public ValueTask InvokeAsync(JsonRpcRequestContext context, JsonRpcFilterDelegate next)
+        {
+            context.StreamItemSerializer = item => JsonSerializer.SerializeToElement(item, context.SerializerOptions!.GetTypeInfo(item!.GetType()));
+            return next(context);
+        }
+    }
+
+    // Wraps the function it finds, counting the items that pass through it.
+    private sealed class WrappingItemSerializerFilter : IJsonRpcFilter
+    {
+        public int Seen { get; private set; }
+
+        public ValueTask InvokeAsync(JsonRpcRequestContext context, JsonRpcFilterDelegate next)
+        {
+            if (context.StreamItemSerializer is { } inner)
+            {
+                context.StreamItemSerializer = item =>
+                {
+                    Seen++;
+                    return inner(item);
+                };
+            }
+            return next(context);
+        }
+    }
+
     [Fact(DisplayName = "Payload stream: an encrypted method that does not stream is answered through the streaming API as a stream of no items")]
     public async Task InvokeStreamingAsync_OrdinaryMethodEncrypted_ReturnsResult()
     {

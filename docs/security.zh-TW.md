@@ -124,7 +124,8 @@ Polhem.JsonRpc 套件如何防範惡意的呼叫端與不可信任的網路、�
 - **proxy 與壓縮。** 會緩衝回應的 proxy 會把所有項目扣到最後才送出，response 壓縮也一樣。請設定 proxy 直接轉送
   `text/event-stream`，端點也不要套用壓縮。
 - **排在 payload filter 之後的 filter** 要包裝 `JsonRpcRequestContext.StreamItemSerializer`，不要取代它。取代會讓加密呼叫的項目
-  以未加密的形式送出，用戶端事後拒收也來不及保密。
+  以未加密的形式送出，用戶端事後拒收也來不及保密；伺服器端不會檢查這一點。轉換項目的 filter 要排在 payload filter 之後：
+  排在前面的話，它的函式會被封裝取代，所以 payload filter 會以 `-32603` 拒絕這種串流呼叫，方法不執行。
 - **正式環境不要開啟 `IncludeExceptionDetails` 與 `AllowNoEncryption`。**
 
 ## 已知限制
