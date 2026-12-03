@@ -12,12 +12,6 @@ A call passes three layers. The client (`Polhem.JsonRpc.Client`) builds the requ
 endpoint (`Polhem.JsonRpc.AspNetCore`) receives and answers the HTTP request; the dispatcher (`Polhem.JsonRpc.Server`)
 finds the method, runs the filters and calls the method.
 
-The payload packages are optional. They hook in at one point on each side and carry `params` and `result` in an
-envelope. Without them, both sides exchange ordinary JSON.
-
-The transport is replaceable. `InProcessTransport` hands the request straight to the dispatcher in the same process,
-so the HTTP endpoint drops out and the rest of the path is the same.
-
 ```mermaid
 sequenceDiagram
     participant App as Caller
@@ -35,6 +29,12 @@ sequenceDiagram
     H-->>Cli: HTTP 200 or 204
     Cli-->>App: Result or exception
 ```
+
+The payload packages are optional. They hook in at one point on each side and carry `params` and `result` in an
+envelope. Without them, both sides exchange ordinary JSON.
+
+The transport is replaceable. `InProcessTransport` hands the request straight to the dispatcher in the same process,
+so the HTTP endpoint drops out and the rest of the path is the same.
 
 ## Client
 
