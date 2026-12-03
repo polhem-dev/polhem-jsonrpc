@@ -11,10 +11,6 @@
 一次呼叫會經過三層：用戶端（`Polhem.JsonRpc.Client`）負責組請求、讀回應；HTTP 端點（`Polhem.JsonRpc.AspNetCore`）
 負責收發 HTTP；dispatcher（`Polhem.JsonRpc.Server`）負責找方法、跑 filter、呼叫方法。
 
-payload 套件是選用的，在兩端各掛一個點，把 `params` 與 `result` 包進外殼（envelope）。不用它時，兩端傳的就是一般 JSON。
-
-傳輸層可以替換。`InProcessTransport` 在同一個程序內直接把請求交給 dispatcher，HTTP 端點那一層就不存在，其餘路徑相同。
-
 ```mermaid
 sequenceDiagram
     participant App as 呼叫端
@@ -32,6 +28,10 @@ sequenceDiagram
     H-->>Cli: HTTP 200 或 204
     Cli-->>App: 結果或例外
 ```
+
+payload 套件是選用的，在兩端各掛一個點，把 `params` 與 `result` 包進外殼（envelope）。不用它時，兩端傳的就是一般 JSON。
+
+傳輸層可以替換。`InProcessTransport` 在同一個程序內直接把請求交給 dispatcher，HTTP 端點那一層就不存在，其餘路徑相同。
 
 ## 用戶端
 
