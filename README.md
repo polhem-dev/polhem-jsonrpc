@@ -17,20 +17,19 @@ and returns one response class, optionally [streaming items](#streamed-responses
 convention instead of being registered. The reasons and what
 it rules out are under [Design choices and when not to use it](#design-choices-and-when-not-to-use-it).
 
-The packages are published on [nuget.org](https://www.nuget.org/packages?q=Polhem.JsonRpc); the changes of each release
-are in the [CHANGELOG](CHANGELOG.md).
+The changes of each release are in the [CHANGELOG](CHANGELOG.md).
 
 ## Packages
 
 | Package | What it contains | Depends on |
 |---------|------------------|------------|
-| `Polhem.JsonRpc` | Message types, error codes and the transport abstraction shared by the server and the client | .NET only |
-| `Polhem.JsonRpc.Server` | The dispatcher: method resolution, parameter binding, filters and an in-process transport | `Polhem.JsonRpc` |
-| `Polhem.JsonRpc.AspNetCore` | The ASP.NET Core endpoint (`MapJsonRpc`) and the HTTP request handler | `Polhem.JsonRpc.Server`, ASP.NET Core |
-| `Polhem.JsonRpc.Client` | `JsonRpcConnector` with an HTTP transport, batches, notifications and request interceptors | `Polhem.JsonRpc` |
-| `Polhem.JsonRpc.Payload` | Optional: the payload envelope around `params` and `result`, with codecs, gzip, AES-CBC-HMAC encryption and a replay-protection frame | `Polhem.JsonRpc` |
-| `Polhem.JsonRpc.Payload.Client` | Optional: `PayloadConnector`, which seals the parameters of each call and opens its result | `Polhem.JsonRpc.Payload`, `Polhem.JsonRpc.Client` |
-| `Polhem.JsonRpc.Payload.Server` | Optional: the server filter that opens the envelope and checks the frame | `Polhem.JsonRpc.Payload`, `Polhem.JsonRpc.Server` |
+| [Polhem.JsonRpc](https://www.nuget.org/packages/Polhem.JsonRpc) | Message types, error codes and the transport abstraction shared by the server and the client | .NET only |
+| [Polhem.JsonRpc.Server](https://www.nuget.org/packages/Polhem.JsonRpc.Server) | The dispatcher: method resolution, parameter binding, filters and an in-process transport | `Polhem.JsonRpc` |
+| [Polhem.JsonRpc.AspNetCore](https://www.nuget.org/packages/Polhem.JsonRpc.AspNetCore) | The ASP.NET Core endpoint (`MapJsonRpc`) and the HTTP request handler | `Polhem.JsonRpc.Server`, ASP.NET Core |
+| [Polhem.JsonRpc.Client](https://www.nuget.org/packages/Polhem.JsonRpc.Client) | `JsonRpcConnector` with an HTTP transport, batches, notifications and request interceptors | `Polhem.JsonRpc` |
+| [Polhem.JsonRpc.Payload](https://www.nuget.org/packages/Polhem.JsonRpc.Payload) | Optional: the payload envelope around `params` and `result`, with codecs, gzip, AES-CBC-HMAC encryption and a replay-protection frame | `Polhem.JsonRpc` |
+| [Polhem.JsonRpc.Payload.Client](https://www.nuget.org/packages/Polhem.JsonRpc.Payload.Client) | Optional: `PayloadConnector`, which seals the parameters of each call and opens its result | `Polhem.JsonRpc.Payload`, `Polhem.JsonRpc.Client` |
+| [Polhem.JsonRpc.Payload.Server](https://www.nuget.org/packages/Polhem.JsonRpc.Payload.Server) | Optional: the server filter that opens the envelope and checks the frame | `Polhem.JsonRpc.Payload`, `Polhem.JsonRpc.Server` |
 
 A server application references `Polhem.JsonRpc.AspNetCore` (or `Polhem.JsonRpc.Server` for a host that is not
 ASP.NET Core). A client application references `Polhem.JsonRpc.Client` only. An application that encrypts its payloads
