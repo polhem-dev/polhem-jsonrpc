@@ -15,19 +15,19 @@
 它是依約定運作的 JSON-RPC，不是通用的 JSON-RPC：方法名為 `ProgId.Action`，傳入一個 request 類別、傳出一個 response 類別，
 回應前也可以先[串流送出項目](#串流回應)；依這個約定找到方法，不需要註冊。理由與它排除的場景見[設計取向與不適用的場景](#設計取向與不適用的場景)。
 
-套件已發佈在 [nuget.org](https://www.nuget.org/packages?q=Polhem.JsonRpc)；每一版的變更見 [CHANGELOG](CHANGELOG.zh-TW.md)。
+每一版的變更見 [CHANGELOG](CHANGELOG.zh-TW.md)。
 
 ## 套件
 
 | 套件 | 內容 | 依賴 |
 |------|------|------|
-| `Polhem.JsonRpc` | 伺服器與用戶端共用的訊息型別、錯誤碼與傳輸抽象 | 只有 .NET |
-| `Polhem.JsonRpc.Server` | dispatcher：方法解析、參數繫結、filter，以及 in-process 傳輸 | `Polhem.JsonRpc` |
-| `Polhem.JsonRpc.AspNetCore` | ASP.NET Core 端點（`MapJsonRpc`）與 HTTP 請求處理 | `Polhem.JsonRpc.Server`、ASP.NET Core |
-| `Polhem.JsonRpc.Client` | `JsonRpcConnector`：HTTP 傳輸、batch、notification 與請求攔截器 | `Polhem.JsonRpc` |
-| `Polhem.JsonRpc.Payload` | 選用：包住 `params` 與 `result` 的 payload 外殼，含 codec、gzip、AES-CBC-HMAC 加密與防重放 frame | `Polhem.JsonRpc` |
-| `Polhem.JsonRpc.Payload.Client` | 選用：`PayloadConnector`，每次呼叫自動封裝參數、開啟結果 | `Polhem.JsonRpc.Payload`、`Polhem.JsonRpc.Client` |
-| `Polhem.JsonRpc.Payload.Server` | 選用：開啟外殼並檢查 frame 的伺服器 filter | `Polhem.JsonRpc.Payload`、`Polhem.JsonRpc.Server` |
+| [Polhem.JsonRpc](https://www.nuget.org/packages/Polhem.JsonRpc) | 伺服器與用戶端共用的訊息型別、錯誤碼與傳輸抽象 | 只有 .NET |
+| [Polhem.JsonRpc.Server](https://www.nuget.org/packages/Polhem.JsonRpc.Server) | dispatcher：方法解析、參數繫結、filter，以及 in-process 傳輸 | `Polhem.JsonRpc` |
+| [Polhem.JsonRpc.AspNetCore](https://www.nuget.org/packages/Polhem.JsonRpc.AspNetCore) | ASP.NET Core 端點（`MapJsonRpc`）與 HTTP 請求處理 | `Polhem.JsonRpc.Server`、ASP.NET Core |
+| [Polhem.JsonRpc.Client](https://www.nuget.org/packages/Polhem.JsonRpc.Client) | `JsonRpcConnector`：HTTP 傳輸、batch、notification 與請求攔截器 | `Polhem.JsonRpc` |
+| [Polhem.JsonRpc.Payload](https://www.nuget.org/packages/Polhem.JsonRpc.Payload) | 選用：包住 `params` 與 `result` 的 payload 外殼，含 codec、gzip、AES-CBC-HMAC 加密與防重放 frame | `Polhem.JsonRpc` |
+| [Polhem.JsonRpc.Payload.Client](https://www.nuget.org/packages/Polhem.JsonRpc.Payload.Client) | 選用：`PayloadConnector`，每次呼叫自動封裝參數、開啟結果 | `Polhem.JsonRpc.Payload`、`Polhem.JsonRpc.Client` |
+| [Polhem.JsonRpc.Payload.Server](https://www.nuget.org/packages/Polhem.JsonRpc.Payload.Server) | 選用：開啟外殼並檢查 frame 的伺服器 filter | `Polhem.JsonRpc.Payload`、`Polhem.JsonRpc.Server` |
 
 伺服器端應用程式引用 `Polhem.JsonRpc.AspNetCore`（不是 ASP.NET Core 的 host 則引用 `Polhem.JsonRpc.Server`），
 用戶端應用程式只引用 `Polhem.JsonRpc.Client`。要加密 payload 的應用程式，用戶端加上 `Polhem.JsonRpc.Payload.Client`，
