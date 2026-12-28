@@ -30,7 +30,8 @@ design and its reasons are in `maintainers/adr/`; read the relevant ADR before c
 ```bash
 dotnet build Polhem.JsonRpc.slnx --configuration Release
 dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build
-./check-md-links.sh
+# Relative links of the documents, with a clone of polhem-dev/.github next to this repository
+../.github/actions/check-md-links/check-md-links.sh
 ```
 
 ## Workflow

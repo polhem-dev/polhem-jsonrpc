@@ -11,7 +11,8 @@ Read the [architecture decision records](maintainers/adr/README.md) for why the 
 ```bash
 dotnet build Polhem.JsonRpc.slnx --configuration Release
 dotnet test Polhem.JsonRpc.slnx --configuration Release --no-build
-./check-md-links.sh
+# Relative links of the documents, with a clone of polhem-dev/.github next to this repository
+../.github/actions/check-md-links/check-md-links.sh
 ```
 
 ## Conventions
