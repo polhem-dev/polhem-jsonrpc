@@ -21,4 +21,4 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd  # v6.0.2
 
       - name: Check markdown relative links
-        run: ./check-md-links.sh
+        uses: polhem-dev/.github/actions/check-md-links@9f4a5bffa7890d813fd821235948a61ceed1a2db  # main, 2026-12-28

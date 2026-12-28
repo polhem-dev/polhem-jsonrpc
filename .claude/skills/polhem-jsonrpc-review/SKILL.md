@@ -273,7 +273,8 @@ distorted design records only.
   marked.
 - ADRs: each mechanism and test an ADR names still exists (ADR-001 and ADR-002 name tests by method name); amendments
   are marked in place.
-- `./check-md-links.sh` is clean (the Docs Check workflow runs it; confirm it still does).
+- The relative link check is clean (the Docs Check workflow runs the `check-md-links` action of `polhem-dev/.github`;
+  confirm it still does).
 
 ## Consolidation and output
 
@@ -363,7 +364,7 @@ The guard mechanisms believed to exist today: `JSONRPC9001` and `DependencyGateT
 the ADR-003 binding vectors; `SpecificationExampleTests`; `TestConventionTests`; `ReadmeSnippetTests` with the compiled
 `tests/Polhem.JsonRpc.ReadmeSnippets`; CA2007; the required checks `build`, `docs` and `aot` (the `aot` job runs
 `tests/Polhem.JsonRpc.AotSmoke` published with Native AOT), with `.github/scripts/detect-docs-only.sh` skipping steps
-inside each job of `build-ci.yml`; `./check-md-links.sh` in the `docs` job; and, in `nuget-publish.yml`, the checks that the tag matches
+inside each job of `build-ci.yml`; the `check-md-links` action in the `docs` job; and, in `nuget-publish.yml`, the checks that the tag matches
 the version, that the public API is shipped, that new package IDs are confirmed, and the AOT smoke test again.
 
 Added in round eight, each confirmed by a mutant of the code it guards:
